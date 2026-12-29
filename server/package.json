@@ -1,0 +1,45 @@
+{
+  "name": "devmind-os-server",
+  "version": "1.0.0",
+  "description": "DevMind OS Production Backend Engine",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/ensurePort.js",
+    "dev": "node src/server.js",
+    "start": "node src/server.js",
+    "test:impact": "node src/__tests__/runChangeImpactTests.js && node src/__tests__/runChangeInputTests.js && node src/__tests__/runChangeConsequenceTests.js && node src/__tests__/runLiveChangeSimulatorTests.js",
+    "test:auth": "node src/__tests__/runAuthTests.js",
+    "test:overview": "node src/__tests__/runOverviewTests.js",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.24.5",
+    "@babel/traverse": "^7.24.5",
+    "@prisma/client": "^5.14.0",
+    "adm-zip": "^0.6.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.2.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "passport": "^0.7.0",
+    "passport-github2": "^0.1.12",
+    "passport-google-oauth20": "^2.0.0",
+    "passport-jwt": "^4.0.1",
+    "simple-git": "^3.24.0",
+    "socket.io": "^4.7.5",
+    "winston": "^3.13.0",
+    "zod": "^3.23.8",
+    "typescript": "^5.4.5"
+  },
+  "devDependencies": {
+    "kill-port": "^2.0.1",
+    "prisma": "^5.14.0"
+  }
+}

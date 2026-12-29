@@ -159,6 +159,14 @@ const tests = [
     assert.strictEqual(result.status, 400);
     assert.match(result.json.errors[0].message, /at least 8/);
   }],
+  ['missing fields are named and called required', async () => {
+    const result = await new Browser().request('POST', '/auth/register', { name: ada.name });
+    assert.strictEqual(result.status, 400);
+    assert.deepStrictEqual(result.json.errors, [
+      { field: 'email', message: 'Required' },
+      { field: 'password', message: 'Required' },
+    ]);
+  }],
   ['login: right password works, wrong password and unknown email fail the same way', async () => {
     await new Browser().request('POST', '/auth/register', ada);
     assert.strictEqual((await new Browser().request('POST', '/auth/login', ada)).status, 200);

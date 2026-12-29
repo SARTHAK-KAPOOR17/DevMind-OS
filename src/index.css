@@ -108,3 +108,63 @@
   .metro-line { transition: none; }
   .metro-reveal { animation: none; }
 }
+
+/* Button motion. It covers every <button>, and links that look like one through .button-motion. Boxes that set their
+   own transition, such as the treemap and diagram boxes, are left alone. At rest nothing looks different. */
+@layer base {
+  /* Keyboard focus is always visible. Buttons that bring their own focus ring keep it. */
+  :where(button, .button-motion) { outline-offset: 6px; }
+  :where(button, .button-motion):focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @media (hover: hover) {
+      :where(button, .button-motion):where(:not(:disabled, .w-full, [class*='transition-['])):hover { translate: 0 -2px; }
+    }
+    :where(button, .button-motion):where(:not(:disabled, [class*='transition-['])):active { translate: 0 0; scale: 0.96; }
+    :where(button, .button-motion).w-full:where(:not(:disabled, [class*='transition-['])):active { scale: 0.985; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, .button-motion):not([class*='transition-[']) {
+    transition-property: color, background-color, border-color, box-shadow, filter, opacity, outline-offset, translate, scale;
+    transition-duration: 200ms, 200ms, 200ms, 200ms, 200ms, 200ms, 200ms, 220ms, 260ms;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  /* Down fast, back up with a little spring. */
+  :is(button, .button-motion):not([class*='transition-[']):active { transition-duration: 80ms; }
+
+  /* Icons hint at what the button does. */
+  :is(button, .button-motion) :is(.lucide-arrow-right, .lucide-arrow-left, .lucide-arrow-up-right, .lucide-external-link, .lucide-plus, .lucide-circle-plus, .lucide-x, .lucide-zap, .lucide-sparkles) {
+    transition: translate 220ms ease-out, rotate 260ms ease-out, scale 220ms ease-out, color 200ms ease-out, opacity 200ms ease-out;
+  }
+  @media (hover: hover) {
+    :is(button, .button-motion):not(:disabled):hover {
+      .lucide-arrow-right { translate: 3px 0; }
+      .lucide-arrow-left { translate: -3px 0; }
+      .lucide-arrow-up-right, .lucide-external-link { translate: 2px -2px; }
+      .lucide-plus, .lucide-circle-plus, .lucide-x { rotate: 90deg; }
+      .lucide-zap, .lucide-sparkles { scale: 1.15; }
+    }
+  }
+
+  /* One pass of light behind the label of primary buttons. */
+  .button-sheen { isolation: isolate; }
+  .button-sheen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%) 150% 0 / 250% 100% no-repeat;
+  }
+  @media (hover: hover) {
+    .button-sheen:not(:disabled):hover::before { background-position: -50% 0; transition: background-position 700ms ease-out; }
+  }
+}
+
+/* People who ask for less motion get the colour and focus changes only. */
+@media (prefers-reduced-motion: reduce) {
+  :is(button, .button-motion) { scale: none !important; translate: none !important; }
+}

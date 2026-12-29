@@ -6,7 +6,7 @@
 
 [![DevMind OS Proposal](https://img.shields.io/badge/DevMind%20OS-Project%20Proposal-00F0FF?style=for-the-badge&logo=cpu&logoColor=white)](https://github.com/)
 [![Target Architecture](https://img.shields.io/badge/Architecture-Full%20Stack%20AI-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
-[![Planned Stack](https://img.shields.io/badge/Stack-React%2019%20%7C%20Node%20%7C%20TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Planned Stack](https://img.shields.io/badge/Stack-React%2019%20%7C%20Node%20%7C%20JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![AI Engine](https://img.shields.io/badge/AI%20Engine-Gemini%203.6%20Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 
 ---
@@ -74,7 +74,7 @@ graph TD
 ## 💻 4. Planned Technology Stack
 
 ### **Frontend (Client Command Center)**
-- **Framework**: React 19 + TypeScript (Vite 8)
+- **Framework**: React 19 + JavaScript (Vite 8)
 - **Styling**: Vanilla CSS3 + TailwindCSS 4 (Cyberpunk / Glassmorphism Dark Mode)
 - **Animations**: Framer Motion 12
 - **Icons**: Lucide React
@@ -142,7 +142,36 @@ FRONTEND_URL="http://localhost:5173"
 CORS_ORIGIN="http://localhost:5173"
 ```
 
-### **Single-Command Startup Concept**
+### **Run It Locally**
+
+You need Node.js 22.12 or newer and a PostgreSQL database.
+
+```bash
+# 1. Install the frontend and the backend
+npm install
+npm --prefix server install
+
+# 2. Create server/.env from server/.env.example, then set DATABASE_URL, JWT_SECRET and REFRESH_TOKEN_SECRET
+
+# 3. Generate the database client and create the tables
+cd server
+npx prisma generate
+npx prisma db push
+cd ..
+
+# 4. Start the backend and the frontend
+npm run dev
+```
+Open `http://localhost:5173`. Without an account, the app shows a built-in sample project. AI answers from Gemini need `GEMINI_API_KEY`, and Google or GitHub sign-in needs the matching OAuth credentials.
+
+### **Tests**
+```bash
+npm --prefix server run test:impact
+npm --prefix server run test:overview
+npm --prefix server run test:auth   # needs TEST_DATABASE_URL, an empty database that may be overwritten
+```
+
+### **Single-Command Startup**
 ```bash
 npm run dev
 ```

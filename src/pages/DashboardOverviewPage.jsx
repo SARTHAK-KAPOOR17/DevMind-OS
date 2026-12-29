@@ -54,7 +54,7 @@ const Report = ({ overview, onRescan, onCompare }) => {
           )}
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <Link to="/app/simulator" className={PRIMARY}>
+          <Link to="/app/simulator" className={`${PRIMARY} button-motion`}>
             <Zap className="h-4 w-4" aria-hidden="true" />
             Simulate a change
           </Link>

@@ -54,10 +54,10 @@ export const RepoUploadModal = ({ isOpen, onClose }) => {
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-slate-300">Sign in first, so your project is saved to your account and nobody else sees it.</p>
           <div className="flex flex-wrap gap-2.5">
-            <a href={`${BACKEND_URL}/auth/github`} className="rounded-lg bg-cyber-cyan px-4 py-2.5 text-sm font-semibold text-void-950 outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white">
+            <a href={`${BACKEND_URL}/auth/github`} className="button-motion rounded-lg bg-cyber-cyan px-4 py-2.5 text-sm font-semibold text-void-950 outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white">
               Sign in with GitHub
             </a>
-            <Link to="/login" onClick={onClose} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm text-slate-200 outline-none hover:border-white/30 focus-visible:ring-2 focus-visible:ring-cyber-cyan">
+            <Link to="/login" onClick={onClose} className="button-motion rounded-lg border border-white/15 px-4 py-2.5 text-sm text-slate-200 outline-none hover:border-white/30 focus-visible:ring-2 focus-visible:ring-cyber-cyan">
               Other ways to sign in
             </Link>
           </div>

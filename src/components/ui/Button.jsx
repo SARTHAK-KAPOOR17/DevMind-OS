@@ -19,11 +19,11 @@ export const Button = React.forwardRef(
     ref
   ) => {
     const baseStyles =
-      'relative inline-flex items-center justify-center font-medium transition-all duration-200 rounded-xl select-none disabled:opacity-50 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-void-950 active:scale-[0.98]';
+      'relative inline-flex items-center justify-center font-medium transition-all duration-200 rounded-xl select-none disabled:opacity-50 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-void-950';
 
     const variants = {
       primary:
-        'bg-gradient-to-r from-cyber-cyan via-cyber-cyan-glow to-cyber-indigo text-void-950 font-semibold shadow-glow-cyan hover:shadow-glow-indigo hover:brightness-110',
+        'button-sheen bg-gradient-to-r from-cyber-cyan via-cyber-cyan-glow to-cyber-indigo text-void-950 font-semibold shadow-glow-cyan hover:shadow-glow-indigo hover:brightness-110',
       secondary:
         'bg-void-850/80 text-slate-200 border border-white/10 hover:border-cyber-cyan/40 hover:bg-void-800 hover:text-white',
       outline:
@@ -47,6 +47,7 @@ export const Button = React.forwardRef(
         className={clsx(baseStyles, variants[variant], sizes[size], className)}
         disabled={disabled || isLoading}
         aria-disabled={disabled || isLoading}
+        aria-busy={isLoading || undefined}
         {...props}
       >
         {isLoading ? (

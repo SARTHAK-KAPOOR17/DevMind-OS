@@ -4,13 +4,17 @@ import { parentPort, workerData } from 'worker_threads';
 import { isSecretFile, listProjectFiles, readText } from '../twin/impact/sourceFiles.js';
 import { isSourcePath } from './features.js';
 import { readCommits, runGit } from './history.js';
-import { rankFiles } from './predict.js';
+import { askService } from './mlService.js';
+import { describeProject, orderFiles } from './predict.js';
 
 /**
  * Reading a large project takes seconds, so it happens in a thread of its own and the server keeps answering. It only
  * reads: the clone of the history, and the folder of the scan, from which nothing is run.
  */
 const SHOWN = 8;
+/** The thread is ended after two minutes. A request to the model service is over well before, or not started. */
+const ASK_BEFORE = 100 * 1000;
+const started = performance.now();
 
 /**
  * The files as the project was last scanned. A link in a repository must not lead the reading somewhere else on this
@@ -58,10 +62,24 @@ async function countNewer(directory, root, scannedAt) {
   return count(`--since=${scannedAt}`, 'HEAD');
 }
 
-async function assess({ directory, since, root, scannedAt, now }) {
+/** The order of the model service for the same files and commits, or why there is none. */
+async function asked(service, described, files) {
+  if (!service || !described.enoughHistory) return {};
+  const ranked = new Set(described.files.map((file) => file.path));
+  const sent = { now: described.moment, files: files.filter((file) => ranked.has(file.path)), commits: described.commits };
+  const limit = Math.min(service.limit ?? Infinity, ASK_BEFORE - (performance.now() - started));
+  return askService(service.url, sent, { limit });
+}
+
+async function assess({ directory, since, root, scannedAt, now, service }) {
   const [hash, seconds, message] = (await runGit(directory, ['log', '-1', '--format=%H%x00%ct%x00%s', 'HEAD'])).trim().split('\0');
-  const ranking = rankFiles({ files: scannedFiles(root), commits: await readCommits(directory), since, now });
+  const files = scannedFiles(root);
+  const described = describeProject({ files, commits: await readCommits(directory), since, now });
+  const { answer, problem, kind } = await asked(service, described, files);
+  const ranking = orderFiles(described, answer);
   return {
+    ...(answer && { version: answer.version }),
+    ...(problem && { problem: { words: problem, kind } }),
     state: ranking.enoughHistory ? 'ready' : 'not_enough_history',
     files: ranking.enoughHistory
       ? ranking.files.filter((file) => file.level !== 'low').slice(0, SHOWN).map(({ path: file, reasons }) => ({ path: file, reasons }))

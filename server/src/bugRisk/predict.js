@@ -60,35 +60,50 @@ function hasEnoughHistory(files, commits, knownDays) {
 }
 
 /**
- * Source files ordered by how likely a bug fix is to touch them soon. The score is for ordering, it is not a chance.
+ * What any model needs to know about a project: the commits that count, and what is measured about each source file.
  * `since` is where the known history starts. Without it the oldest commit given is taken, which can only understate it.
  */
-export function rankFiles({ files, commits, since, now = Date.now(), model = loadModel() }) {
+export function describeProject({ files, commits, since, now = Date.now(), model = loadModel() }) {
   if (model.features.join() !== FEATURES.join()) throw new Error('The saved bug-risk model was trained on other features. Train it again.');
   const moment = new Date(now).getTime();
   const start = since === undefined ? commits.reduce((oldest, commit) => Math.min(oldest, commit.time), moment) : new Date(since).getTime();
   const knownDays = (moment - start) / DAY;
   const period = periodOf(knownDays);
   const known = commits.filter((commit) => commit.time <= moment && commit.time >= start && commit.time >= moment - period.days * DAY);
-  const ranked = describeFiles({ files, commits: known, now: moment })
-    .map((file) => {
-      const row = FEATURES.map((name) => file.ranks[name]);
-      return { file, row, score: scoreRow(model, row) };
-    })
-    .sort((a, b) => b.score - a.score || (a.file.path < b.file.path ? -1 : 1));
+  const described = describeFiles({ files, commits: known, now: moment });
+  return { model, moment, period, commits: known, files: described, enoughHistory: hasEnoughHistory(described.length, known, knownDays) };
+}
+
+/**
+ * Source files ordered by how likely a bug fix is to touch them soon. The score is for ordering, it is not a chance.
+ * The order is that of `answer`, from the model service, when there is one, and of the built-in model otherwise.
+ */
+export function orderFiles({ model, period, files, enoughHistory }, answer) {
+  const scored = files.map((file) => {
+    const row = FEATURES.map((name) => file.ranks[name]);
+    return { file, row, score: scoreRow(model, row) };
+  });
+  const byPath = new Map(scored.map((entry) => [entry.file.path, entry]));
+  const ranked = answer
+    ? answer.files.map(({ path, score }) => ({ ...byPath.get(path), answered: score }))
+    : scored.sort((a, b) => b.score - a.score || (a.file.path < b.file.path ? -1 : 1));
   const high = Math.ceil(ranked.length * HIGH_SHARE);
   const medium = high + Math.ceil(ranked.length * MEDIUM_SHARE);
   return {
-    version: model.version,
-    enoughHistory: hasEnoughHistory(ranked.length, known, knownDays),
-    files: ranked.map(({ file, row, score }, index) => {
+    version: answer?.version ?? model.version,
+    enoughHistory,
+    files: ranked.map(({ file, row, score, answered }, index) => {
       const place = index < high ? 'high' : index < medium ? 'medium' : 'low';
       return {
         path: file.path,
-        score,
+        score: answered ?? score,
         level: place === 'high' && file.raw.commits === 0 ? 'medium' : place,
+        // What is worth naming about a file does not depend on who ordered the files.
         reasons: reasonsFor(model, file, row, score, period),
       };
     }),
   };
 }
+
+/** The ranking of the built-in model. */
+export const rankFiles = (input) => orderFiles(describeProject(input));

@@ -95,6 +95,7 @@ All settings are in `server/.env`. [`server/.env.example`](server/.env.example) 
 | `GEMINI_MODEL` | No | Model that writes the answers, `gemini-3.5-flash-lite` by default |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` | For GitHub sign-in | GitHub OAuth app |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | For Google sign-in | Google OAuth client |
+| `ML_SERVICE_URL` | No | Address of the Python service with the larger bug-risk model. Without it, the small model ranks |
 | `METRICS_PORT` | No | Port where Prometheus reads the numbers for [monitoring](#monitoring). Off when empty. Docker sets it |
 | `TRUST_PROXY` | Only behind a proxy | Number of proxies in front of the server, so that rate limits count visitors. Docker sets it |
 
@@ -150,10 +151,27 @@ The Overview ranks source files by how likely a bug fix is to touch them in the 
 | Most bug fixes so far | 0.382 | 53% |
 | Random | 0.151 | 13% |
 
+#### Larger model in Python (0.3.0, optional)
+
+[`ml/`](ml) trains a larger model for the same question and runs it as a small Python service next to the server. It is **off by default**, because its final test did not show a clear gain:
+
+| Average precision | Small model | Larger model | Middle 95% of the difference |
+| :--- | ---: | ---: | ---: |
+| 35 known projects, each judged by models that had not learned from it | 0.522 | 0.534 | +0.005 to +0.019 |
+| **Final test: 18 projects no version had seen** | **0.446** | **0.452** | **−0.005 to +0.016** |
+
+- **Rules first:** the [rules of the test](ml/EXAM.md) were written before the first training. It ran once, and the larger model was to replace the small one only if the whole range lay above zero. It was better in 12 of 18 projects, which is not enough to rule out chance.
+- **LightGBM** learns from about 60 signals per file: changes, fixes, authors, code structure, and which files import each other.
+- **UniXcoder**, a neural network with about 125 million parameters that reads the code itself, was trained in two ways and [left out](ml/devmind_ml/experiments/__init__.py): it did not improve the order of projects it had not seen.
+- **To use it:** `ML_SERVICE_URL=http://ml:8000 docker compose --profile ml up --build`. The Overview names the version that ranked. While the service is away, the small model ranks.
+
+#### Limits
+
 What it cannot do: it gives an order, not a prediction for a single file. It favours large files that change often, so it does not save reading time per line, and its lead over the simple formula is small. Bug fixes are recognised by the first line of the commit message, which is sometimes wrong. A project needs six months of history with 30 commits, 20 source files and 5 bug fixes.
 
 ### Privacy
 
+- The Python service for the bug-risk model gets the source files, without the authors' names or the name of the project. It runs next to the server and keeps nothing.
 - For their own projects, people choose whether code may be sent to Google. With "Search only", Ask sends nothing.
 - On Google's free tier, Google may use what it receives to improve its products.
 - The free tier also limits how many passages can be read per minute and per day, so a large project takes a while the first time. Questions work in the meantime.
@@ -164,6 +182,7 @@ What it cannot do: it gives an order, not a prediction for a single file. It fav
 - **Server:** Node.js, Express 4, Prisma 5, PostgreSQL, Passport, Socket.IO
 - **Code analysis:** TypeScript compiler API, Babel, own readers for Python and Prisma
 - **AI:** Google Gemini
+- **Machine learning:** Python, LightGBM, PyTorch, UniXcoder
 - **Monitoring:** Prometheus, Grafana
 
 ## Monitoring
@@ -255,6 +274,7 @@ server/
   eval/               Questions that measure the answers
   ml/                 Training and testing of the bug-risk model
   prisma/             Database schema
+ml/                   Larger bug-risk model in Python: training, tests and service
 docker/               Settings of nginx, Prometheus and Grafana
 docker-compose.yml    Website, server and database together
 ```

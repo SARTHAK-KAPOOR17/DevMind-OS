@@ -1,0 +1,2 @@
+# LightGBM cannot read these files once Git on Windows has changed their line endings.
+model/** -text

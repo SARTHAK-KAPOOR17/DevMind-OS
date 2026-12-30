@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Ask, Auth, Overview, Metrics, BugRisk, BugRiskLive, BugRiskService, BugRiskLoad, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
+        suite: [Ask, Auth, Overview, Metrics, BugRisk, BugRiskLive, BugRiskService, BugRiskLoad, BugRiskModel, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
     services:
       database:
         image: postgres:17-alpine
@@ -68,6 +68,24 @@ jobs:
       - run: npx prisma db push
       - run: node src/__tests__/run${{ matrix.suite }}Tests.js
 
+  model:
+    name: Model service, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: ml/requirements.txt
+      # httpx is what Starlette's test client sends with.
+      - run: pip install -r requirements.txt pytest==9.2.0 httpx2==2.18.4
+      - run: python -m pytest tests
+
   docker:
     name: Docker, start everything
     runs-on: ubuntu-latest
@@ -80,6 +98,11 @@ jobs:
             echo "JWT_SECRET=$(openssl rand -hex 32)"
             echo "REFRESH_TOKEN_SECRET=$(openssl rand -hex 32)"
           } > server/.env
+      # The image cannot be built before a model is saved in ml/model.
+      - if: hashFiles('ml/model/model.json') != ''
+        run: docker compose --profile ml up --build --detach --wait --wait-timeout 180 ml
+      - if: hashFiles('ml/model/model.json') == ''
+        run: echo "::warning::ml/model/model.json is missing, so the model service is not built or checked."
       - run: docker compose --profile monitoring up --build --detach --wait --wait-timeout 180 web prometheus grafana
       - name: Check the website and the API behind it
         run: |
@@ -98,7 +121,7 @@ jobs:
 
   publish:
     name: Publish ${{ matrix.image }}
-    needs: [website, tests, docker]
+    needs: [website, tests, model, docker]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -111,8 +134,17 @@ jobs:
           - { image: web, context: . }
           - { image: server, context: ./server }
           - { image: migrate, context: ./server }
+          - { image: ml, context: ./ml }
     steps:
       - uses: actions/checkout@v7
+      # Without a saved model there is nothing to publish for ml.
+      - id: model
+        run: |
+          if [ "${{ matrix.image }}" = ml ] && [ ! -f ml/model/model.json ]; then
+            echo "::warning::ml/model/model.json is missing, so the ml image is not published."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -128,6 +160,7 @@ jobs:
             type=ref,event=tag
             type=sha
       - uses: docker/build-push-action@v7
+        if: steps.model.outputs.publish
         with:
           context: ${{ matrix.context }}
           target: ${{ matrix.image == 'migrate' && 'migrate' || '' }}

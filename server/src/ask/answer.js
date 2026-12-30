@@ -1,4 +1,4 @@
-import { connectedPassages } from './connections.js';
+import { inCodeProcess } from '../codeProcess/client.js';
 import { GeminiError, generateJson, hasGemini } from './gemini.js';
 import { findPassages } from './search.js';
 
@@ -40,6 +40,12 @@ const REWRITE = `You get the last questions and answers of a conversation about 
 Write the new question so that it can be understood without the conversation: replace words like "it", "that" or "there" by what they stand for.
 If it can already be understood on its own, or is about something else, return it unchanged. Never answer it. Keep its language.`;
 
+/** Without them the answer is only less complete, so a project that is too large or a busy server gives none. */
+const connectedTo = (root, found) => {
+  const places = found.map(({ file, start, end }) => ({ file, start, end }));
+  return inCodeProcess('connections', [root, places, CONNECTED]).catch(() => []);
+};
+
 const label = (passage, number) => `[${number}] ${passage.file}, lines ${passage.start}-${passage.end}${passage.name ? ` (${passage.name})` : ''}${passage.link ? `, connected: ${passage.link}` : ''}`;
 
 /**
@@ -65,7 +71,7 @@ export async function answerQuestion(chunks, question, { root = null, write = tr
   if (!write) return result;
   if (!useGemini) return { ...result, notice: 'No AI model is set up on this server, so these are the best matching places.' };
 
-  const given = [...passages, ...(root ? connectedPassages(root, chunks, passages.slice(0, 5), CONNECTED) : [])];
+  const given = [...passages, ...(root ? await connectedTo(root, passages.slice(0, 5)) : [])];
   try {
     const prompt = `Question: ${asked}\n\nPassages:\n\n${given.map((passage, index) => `${label(passage, index + 1)}\n${passage.text}`).join('\n\n')}`;
     const { model, value } = await generateJson({ system: SYSTEM, prompt, schema: SCHEMA });

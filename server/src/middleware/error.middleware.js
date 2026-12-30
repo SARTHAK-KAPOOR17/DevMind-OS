@@ -57,6 +57,7 @@ export const errorHandler = (
     success: false,
     message,
     errors,
+    code: err instanceof ApiError ? err.code : undefined,
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
   });
 };

@@ -3,7 +3,8 @@ import { DependencyAnalyzer } from '../intelligence/detector/dependencyAnalyzer.
 import { ArchClassifier } from '../intelligence/architecture/archClassifier.js';
 import { AstParser } from '../intelligence/ast/astParser.js';
 import { AIRadarEngine } from '../intelligence/radar/aiRadarEngine.js';
-import { GithubIngestionService } from '../services/githubIngestionService.js';
+import { GithubIngestionService, SCAN_RUNNING } from '../services/githubIngestionService.js';
+import { inCodeProcess } from '../codeProcess/client.js';
 import { activeProject, activeProjectDirectory } from '../services/activeProject.js';
 import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
 import { NOT_A_REPOSITORY, repositoryName } from '../services/scanFolder.js';
@@ -28,6 +29,7 @@ export class IntelligenceController {
       const owner = urlParts.pop() || 'external';
       // Both become part of a folder name on this server.
       if (!repositoryName(owner, repo)) throw new ApiError(400, NOT_A_REPOSITORY);
+      if (GithubIngestionService.isScanning(req.user.id)) throw new ApiError(409, SCAN_RUNNING);
 
       GithubIngestionService.analyzeAndSelectRepository(owner, repo, req.user.githubToken || undefined, req.user.id).catch((err) => {
         logger.error(`Direct repository intelligence scan failed for ${repositoryId}:`, err);
@@ -225,8 +227,7 @@ export class IntelligenceController {
       const filePathQuery = req.query.filePath;
       const targetDir = activeProjectDirectory();
 
-      const { TwinGraphGenerator } = await import('../twin/twinGraph.js');
-      const graph = TwinGraphGenerator.generateGraph(targetDir);
+      const graph = await inCodeProcess('twinGraph', [targetDir]);
 
       let matchedNode = graph.nodes.find((n) => n.id === filePathQuery || n.path === filePathQuery || n.label.toLowerCase() === (filePathQuery || '').toLowerCase());
       if (!matchedNode && graph.nodes.length > 0) {

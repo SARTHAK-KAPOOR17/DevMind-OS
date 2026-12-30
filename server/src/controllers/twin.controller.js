@@ -2,8 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { TwinGraphGenerator } from '../twin/twinGraph.js';
-import { ImpactAnalyzer, TargetResolutionError } from '../twin/impactAnalyzer.js';
+import { inCodeProcess } from '../codeProcess/client.js';
+import { TargetResolutionError } from '../twin/impactAnalyzer.js';
 import { RiskEngine } from '../twin/riskEngine.js';
 import { ChangeInputError, readGitChanges } from '../twin/impact/changeImpact.js';
 import { isAnalyzable } from '../twin/impact/repositoryGraph.js';
@@ -105,7 +105,7 @@ export class TwinController {
     try {
       const { scratchDir } = getActiveRepositoryDir();
 
-      const graph = TwinGraphGenerator.generateGraph(scratchDir);
+      const graph = await inCodeProcess('twinGraph', [scratchDir]);
       return res.status(200).json({
         success: true,
         data: graph,
@@ -144,8 +144,8 @@ export class TwinController {
       let impact;
       try {
         impact = fileChanges
-          ? ImpactAnalyzer.analyzeFileChanges(fileChanges, scratchDir, req.body.source === 'git' ? 'git' : 'edit')
-          : ImpactAnalyzer.analyzeChangeRequest({ targetId, fileName, symbol, changeDescription, changeType }, scratchDir);
+          ? await inCodeProcess('fileChanges', [fileChanges, scratchDir, req.body.source === 'git' ? 'git' : 'edit'])
+          : await inCodeProcess('changeRequest', [{ targetId, fileName, symbol, changeDescription, changeType }, scratchDir]);
       } catch (err) {
         if (err instanceof TargetResolutionError) {
           return res.status(422).json({
@@ -224,7 +224,7 @@ export class TwinController {
 
       let impact;
       try {
-        impact = ImpactAnalyzer.analyzeChangeRequest({ targetId, symbol, fileName, changeDescription, changeType }, scratchDir);
+        impact = await inCodeProcess('changeRequest', [{ targetId, symbol, fileName, changeDescription, changeType }, scratchDir]);
       } catch (err) {
         if (err instanceof TargetResolutionError) {
           return res.status(422).json({
@@ -327,7 +327,7 @@ export class TwinController {
       let fullPath = resolveInside(scratchDir, filePath);
       if (!fullPath || !fs.existsSync(fullPath)) {
         // Fallback: try finding file by basename in scratchDir
-        const found = TwinGraphGenerator.generateGraph(scratchDir).nodes.find((n) => n.path.endsWith(filePath) || n.label === filePath);
+        const found = (await inCodeProcess('twinGraph', [scratchDir])).nodes.find((n) => n.path.endsWith(filePath) || n.label === filePath);
         if (found) {
           fullPath = resolveInside(scratchDir, found.path);
         }

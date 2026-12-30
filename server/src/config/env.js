@@ -3,7 +3,11 @@ import dotenv from 'dotenv';
 // Otherwise Windows looks for git.exe in the working directory first, where a downloaded repository could have planted one.
 process.env.NoDefaultCurrentDirectoryInExePath = '1';
 
-dotenv.config();
+// The process that reads code is given no secrets, and must not read them from .env either.
+if (!process.env.DEVMIND_CODE_PROCESS) dotenv.config();
+
+const positive = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) >= 1 ? Math.floor(Number(value)) : fallback);
+const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 
 export const env = {
   NODE_ENV: process.env.NODE_ENV || 'development',
@@ -29,6 +33,17 @@ export const env = {
   CORS_ORIGIN: process.env.CORS_ORIGIN || '',
   /** How many proxies stand in front of the server. Their word on who the visitor is gets believed, nobody else's. */
   TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
+
+  /** 'lax' when the website passes API calls on to the server itself. 'none' lets another domain send the cookie. */
+  COOKIE_SAME_SITE: oneOf(process.env.COOKIE_SAME_SITE, ['lax', 'none', 'strict'], process.env.NODE_ENV === 'production' ? 'none' : 'lax'),
+
+  /** Memory for reading the code of a project. Below 1024 the server does one heavy thing at a time. */
+  SCAN_MEMORY_MB: positive(process.env.SCAN_MEMORY_MB, 2048),
+  SCAN_TIME_LIMIT_S: positive(process.env.SCAN_TIME_LIMIT_S, 300),
+  /** The largest repository that is downloaded, in the size GitHub gives. */
+  MAX_REPOSITORY_MB: positive(process.env.MAX_REPOSITORY_MB, 1000),
+  /** Per account. */
+  SCANS_PER_HOUR: positive(process.env.SCANS_PER_HOUR, 30),
 
   /** Where Prometheus reads how the app is doing. Off when empty; must not be reachable from the internet. */
   METRICS_PORT: Number(process.env.METRICS_PORT) || 0,

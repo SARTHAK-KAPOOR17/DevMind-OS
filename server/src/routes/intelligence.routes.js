@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { IntelligenceController } from '../controllers/intelligence.controller.js';
 import { authenticateJwt } from '../middleware/auth.middleware.js';
+import { scanLimiter } from '../middleware/rateLimit.middleware.js';
 
 const router = Router();
 
-router.post('/scan', authenticateJwt, IntelligenceController.triggerScan);
+router.post('/scan', authenticateJwt, scanLimiter, IntelligenceController.triggerScan);
 router.get('/report', IntelligenceController.generateReport);
 router.get('/stats', IntelligenceController.getStats);
 router.get('/:repoId/stats', IntelligenceController.getStats);

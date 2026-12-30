@@ -1,8 +1,9 @@
+import fs from 'fs';
 import { limiter } from '../bugRisk/limiter.js';
 import { inTurn } from '../bugRisk/liveHistory.js';
-import { RepoScanner } from '../intelligence/scanner/repoScanner.js';
+import { inCodeProcess } from '../codeProcess/client.js';
+import { env } from '../config/env.js';
 import { GitImporter } from '../intelligence/git/gitImporter.js';
-import { buildAnalysis, countSymbols } from './repositoryAnalysis.js';
 import { setOpenProject } from './activeProject.js';
 import { NOT_A_REPOSITORY, repositoryName, scanFolder } from './scanFolder.js';
 import { logger } from '../utils/logger.js';
@@ -14,11 +15,16 @@ const IDLE = { currentStage: 'Idle', currentStageNumber: 0, logs: [], failed: fa
 /** The latest scan of each account. */
 const scans = new Map();
 
+/** How many scans of each account are under way. */
+const underWay = new Map();
+export const SCAN_RUNNING = 'A scan is already running. Wait until it has finished.';
+const TOO_LARGE = 'This project is too large for this server. Try a smaller repository.';
+
 /**
  * Clones and downloads of all accounts, a few at a time. A job here waits for nothing else, so a scan that holds the
  * turn of its folder always gets a place in the end.
  */
-const fetchPlace = limiter(3);
+const fetchPlace = limiter(env.SCAN_MEMORY_MB < 1024 ? 1 : 3);
 
 const fetchWithTimeout = async (url, opts = {}, timeoutMs = 5000) => {
   const controller = new AbortController();
@@ -41,7 +47,29 @@ export class GithubIngestionService {
     return (userId && scans.get(userId)) || IDLE;
   }
 
-  static async analyzeAndSelectRepository(
+  static isScanning(userId) {
+    return underWay.has(userId);
+  }
+
+  static async analyzeAndSelectRepository(owner, repo, token, userId) {
+    underWay.set(userId, (underWay.get(userId) ?? 0) + 1);
+    const before = scans.get(userId);
+    const scan = this.runPipeline(owner, repo, token, userId);
+    // Set by the pipeline before it first waits for anything.
+    const state = scans.get(userId);
+    try {
+      return await scan;
+    } catch (error) {
+      // Also after an error that no stage expected, the page stops waiting.
+      if (state !== before && !state.failed) Object.assign(state, { failed: true, lastError: 'The scan did not finish.' });
+      throw error;
+    } finally {
+      if (underWay.get(userId) > 1) underWay.set(userId, underWay.get(userId) - 1);
+      else underWay.delete(userId);
+    }
+  }
+
+  static async runPipeline(
     owner,
     repo,
     token,
@@ -168,7 +196,15 @@ export class GithubIngestionService {
         if (branchRes.status === 'fulfilled' && branchRes.value.ok) branchesData = await branchRes.value.json();
       }
     } catch (apiErr) {
+      // The repository does not exist.
+      if (apiErr instanceof ApiError) throw apiErr;
       addLog(3, 'GitHub API Repository Lookup', 'success', `API note: ${apiErr.message}; proceeding to clone.`);
+    }
+
+    // Outside the lookup above, which carries on after any error.
+    const sizeMb = Math.ceil((repoData?.size ?? 0) / 1024);
+    if ((repoData?.size ?? 0) > env.MAX_REPOSITORY_MB * 1024) {
+      return failPipeline(3, 'GitHub API Repository Lookup', `'${fullName}' is ${sizeMb} MB according to GitHub, and this server takes repositories of at most ${env.MAX_REPOSITORY_MB} MB.`);
     }
 
     // The same spelling as the stored project gets, so that the folder is found again from it.
@@ -227,58 +263,47 @@ export class GithubIngestionService {
         );
       }
 
-      // STAGE 5: Recursive File Scan
-      addLog(5, 'Recursive File Scan', 'in_progress', `Scanning files of ${fullName}...`);
-      let scanResult;
-      try {
-        scanResult = RepoScanner.scanDirectory(scratchDir);
-        debugState.downloadedFiles = scanResult.totalFiles;
-        debugState.scannedFiles = scanResult.totalFiles;
-        debugState.scannedFolders = scanResult.totalFolders;
-        debugState.totalLoc = scanResult.totalLOC;
-
-        if (scanResult.totalFiles === 0) {
-          return failPipeline(5, 'Recursive File Scan', `No files found in scanned directory.`);
+      // STAGES 5 to 7 happen in the code process, which reports each step it has finished.
+      let running = { number: 5, name: 'Recursive File Scan', failure: 'File scan failed' };
+      const begin = (number, name, failure, details) => {
+        running = { number, name, failure };
+        addLog(number, name, 'in_progress', details);
+      };
+      const succeed = (details) => addLog(running.number, running.name, 'success', details);
+      const onProgress = ({ scan, counts }) => {
+        if (scan) {
+          debugState.downloadedFiles = scan.totalFiles;
+          debugState.scannedFiles = scan.totalFiles;
+          debugState.scannedFolders = scan.totalFolders;
+          debugState.totalLoc = scan.totalLOC;
+          if (scan.totalFiles === 0) return;
+          succeed(`Scanned ${scan.totalFiles} files across ${scan.totalFolders} folders (${scan.totalLOC.toLocaleString()} LOC).`);
+          begin(6, 'Advanced AST Parsing & Security Scan', 'AST parsing failed', 'Parsing AST constructs and running security scanner...');
+        } else {
+          debugState.functionsCount = counts.functionsCount;
+          debugState.classesCount = counts.classesCount;
+          succeed(`Parsed AST: ${counts.astSymbolsCount} symbols (${counts.functionsCount} funcs, ${counts.componentsCount} comps, ${counts.routesCount} routes).`);
+          begin(7, 'Multi-Language Stack Detection & Metrics', 'Metrics calculation failed', 'Detecting languages, frameworks, and generating executive summary...');
         }
+      };
 
-        addLog(5, 'Recursive File Scan', 'success', `Scanned ${scanResult.totalFiles} files across ${scanResult.totalFolders} folders (${scanResult.totalLOC.toLocaleString()} LOC).`);
-      } catch (scanErr) {
-        return failPipeline(5, 'Recursive File Scan', `File scan failed: ${scanErr.message}`);
-      }
-
-      // STAGE 6: Advanced AST Parsing & Security Scan
-      addLog(6, 'Advanced AST Parsing & Security Scan', 'in_progress', `Parsing AST constructs and running security scanner...`);
-      let counts;
-      try {
-        counts = countSymbols(scanResult.files);
-        debugState.functionsCount = counts.functionsCount;
-        debugState.classesCount = counts.classesCount;
-        addLog(6, 'Advanced AST Parsing & Security Scan', 'success', `Parsed AST: ${counts.astSymbolsCount} symbols (${counts.functionsCount} funcs, ${counts.componentsCount} comps, ${counts.routesCount} routes).`);
-      } catch (astErr) {
-        return failPipeline(6, 'Advanced AST Parsing & Security Scan', `AST parsing failed: ${astErr.message}`);
-      }
-
-      // STAGE 7: Multi-Language Technology Stack Detection & Metrics
-      addLog(7, 'Multi-Language Stack Detection & Metrics', 'in_progress', `Detecting languages, frameworks, and generating executive summary...`);
+      begin(5, running.name, running.failure, `Scanning files of ${fullName}...`);
       let analysis;
       try {
-        analysis = buildAnalysis({
-          repositoryId,
-          cleanOwner,
-          cleanRepo,
-          fullName,
-          canonicalCloneUrl,
-          scratchDir,
-          scanResult,
-          counts,
-          gitMeta,
-          github: { repoData, commitsData, contribsData, languagesData, branchesData },
-        });
-        debugState.commitCount = analysis.commits.length;
-        addLog(7, 'Multi-Language Stack Detection & Metrics', 'success', `Health score ${analysis.overview?.health.score ?? 'not available'}, ${analysis.detectedStack.length} technologies found.`);
-      } catch (metricsErr) {
-        return failPipeline(7, 'Multi-Language Stack Detection & Metrics', `Metrics calculation failed: ${metricsErr.message}`);
+        ({ analysis } = await inCodeProcess(
+          'analyze',
+          [{ repositoryId, cleanOwner, cleanRepo, fullName, canonicalCloneUrl, scratchDir, gitMeta, github: { repoData, commitsData, contribsData, languagesData, branchesData } }],
+          { onProgress }
+        ));
+      } catch (error) {
+        const isTooLarge = error.code === 'PROJECT_TOO_LARGE';
+        // Removed while the folder's turn is still held, so that nothing tries to read it again.
+        if (isTooLarge) await fs.promises.rm(scratchDir, { recursive: true, force: true, maxRetries: 5 }).catch((err) => logger.warn(`[GithubIngestionService] ${fullName} could not be removed: ${err.message}`));
+        return failPipeline(running.number, running.name, isTooLarge ? TOO_LARGE : `${running.failure}: ${error.message}`);
       }
+      if (!analysis) return failPipeline(5, 'Recursive File Scan', `No files found in scanned directory.`);
+      debugState.commitCount = analysis.commits.length;
+      succeed(`Health score ${analysis.overview?.health.score ?? 'not available'}, ${analysis.detectedStack.length} technologies found.`);
 
       // STAGE 8: Database Persistence
       addLog(8, 'Database Persistence', 'in_progress', `Persisting analysis payload to database...`);

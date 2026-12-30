@@ -1,0 +1,56 @@
+# The server on Render. The website is on Vercel and passes API calls on to it (vercel.json).
+services:
+  - type: web
+    name: devmind-os-api
+    runtime: docker
+    rootDir: server
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Memory for reading the code of a project, in its own process.
+      - key: SCAN_MEMORY_MB
+        value: '260'
+      # The free plan has a tenth of a processor, so reading takes long.
+      - key: SCAN_TIME_LIMIT_S
+        value: '900'
+      # The server's own share.
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=160
+      - key: TRUST_PROXY
+        value: '2'
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: MAX_REPOSITORY_MB
+        value: '100'
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CALLBACK_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

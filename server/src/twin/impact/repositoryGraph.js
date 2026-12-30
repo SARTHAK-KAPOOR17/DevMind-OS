@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { env } from '../../config/env.js';
 import { GraphStore } from './graphStore.js';
 import { collectResources, linkResources, resourceDetail } from './resourceGraph.js';
 import { linkHttpCalls } from './httpRoutes.js';
@@ -124,7 +125,8 @@ export function isResource(file) {
   return !TS_EXTENSIONS.test(file) && !PYTHON_EXTENSIONS.test(file) && !PRISMA_EXTENSIONS.test(file);
 }
 
-const MAX_CACHED_REPOSITORIES = 2;
+/** A graph can take hundreds of MB. */
+const MAX_CACHED_REPOSITORIES = env.SCAN_MEMORY_MB < 1024 ? 1 : 2;
 const cache = new Map();
 
 function fingerprintOf(root, files) {
@@ -147,9 +149,10 @@ export function getRepositoryGraph(root) {
   const cached = cache.get(key);
   if (cached?.fingerprint === fingerprint) return { graph: cached.graph, reused: true };
 
+  // Room is made first: the old graph of another repository and the new one do not have to fit together.
+  if (!cached) while (cache.size >= MAX_CACHED_REPOSITORIES) cache.delete(cache.keys().next().value);
   const graph = buildRepositoryGraph(key, { files, previous: cached?.graph });
   cache.delete(key);
   cache.set(key, { fingerprint, graph });
-  while (cache.size > MAX_CACHED_REPOSITORIES) cache.delete(cache.keys().next().value);
   return { graph, reused: false };
 }

@@ -122,6 +122,14 @@ await test('the cut of a shallow clone does not look like a change to every file
   assert.deepStrictEqual((await readCommits(shallow)).map((commit) => [commit.subject, commit.files]), [['Change 3', ['a.js']]]);
 });
 
+await test('a message made to look like the start of another commit hides nothing', async () => {
+  const forged = makeRepository('forged', [
+    { day: 0, message: 'Start', files: { 'a.js': code(0) } },
+    { day: 1, message: `\x01\x01${'a'.repeat(40)}`, files: { 'a.js': code(1) } },
+    { day: 2, message: 'fix: crash', files: { 'a.js': code(2) } },
+  ]);
+  assert.deepStrictEqual((await readCommits(forged)).map((commit) => commit.files), [['a.js'], ['a.js']]);
+});
 await test('a git that ends early is an error, not a crash', async () => {
   const plain = path.join(temporary, 'plain');
   fs.mkdirSync(plain);

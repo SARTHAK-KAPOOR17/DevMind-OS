@@ -1,4 +1,5 @@
 import { execFile } from 'child_process';
+import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -52,13 +53,15 @@ async function cutOffCommits(gitDirectory) {
  */
 export async function readCommits(gitDirectory, { ref = 'HEAD', since, until } = {}) {
   const cutOff = await cutOffCommits(gitDirectory);
+  // Nobody can know it beforehand, so no commit message can pass for the start of another commit.
+  const start = randomUUID();
   const output = await runGit(gitDirectory, [
     'log',
     '--no-merges',
     '--no-renames',
     '--name-only',
     '-z',
-    '--format=%x01%x01%H%x00%P%x00%ct%x00%an%x00%s%x00',
+    `--format=${start}%H%x00%P%x00%ct%x00%an%x00%s%x00`,
     ...(since === undefined ? [] : [`--since=${seconds(since)}`]),
     ...(until === undefined ? [] : [`--until=${seconds(until)}`]),
     '--end-of-options',
@@ -66,7 +69,7 @@ export async function readCommits(gitDirectory, { ref = 'HEAD', since, until } =
     '--',
   ]);
   return output
-    .split(/\x01\x01(?=[0-9a-f]{40,64}\x00)/)
+    .split(start)
     .filter(Boolean)
     .map((block) => block.split('\0'))
     .filter(([hash, parents]) => parents && !cutOff.has(hash))

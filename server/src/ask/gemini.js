@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { expectGemini, measureGemini } from '../monitoring/metrics.js';
 import { logger } from '../utils/logger.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -48,7 +49,7 @@ export async function generateJson({ system, prompt, schema, maxTokens = 1500 })
   let failure;
   for (const model of new Set([env.GEMINI_MODEL, ...FALLBACK_MODELS])) {
     try {
-      const result = await callGemini(model, 'generateContent', body, ANSWER_TIMEOUT);
+      const result = await measureGemini('answer', model, () => callGemini(model, 'generateContent', body, ANSWER_TIMEOUT));
       const text = (result.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? '').join('');
       return { model, value: JSON.parse(text) };
     } catch (error) {
@@ -65,14 +66,13 @@ export const EMBEDDING_MODEL = 'gemini-embedding-2';
 /** Enough to tell passages of one project apart, at a quarter of the full size. The model returns them normalised. */
 export const DIMENSIONS = 768;
 
+expectGemini('answer', env.GEMINI_MODEL);
+expectGemini('embedding', EMBEDDING_MODEL);
+
 /** One vector per text. This model takes the kind of text as a prefix; see passageText and questionText. */
 export async function embed(texts, timeout = 30_000) {
-  const { embeddings } = await callGemini(
-    EMBEDDING_MODEL,
-    'batchEmbedContents',
-    { requests: texts.map((text) => ({ model: `models/${EMBEDDING_MODEL}`, content: { parts: [{ text }] }, outputDimensionality: DIMENSIONS })) },
-    timeout
-  );
+  const body = { requests: texts.map((text) => ({ model: `models/${EMBEDDING_MODEL}`, content: { parts: [{ text }] }, outputDimensionality: DIMENSIONS })) };
+  const { embeddings } = await measureGemini('embedding', EMBEDDING_MODEL, () => callGemini(EMBEDDING_MODEL, 'batchEmbedContents', body, timeout));
   if (embeddings?.length !== texts.length) throw new GeminiError(502, 'Gemini sent the wrong number of vectors.');
   return embeddings.map(({ values }) => Float32Array.from(values));
 }

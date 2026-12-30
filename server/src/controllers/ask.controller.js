@@ -1,6 +1,7 @@
 import { answerQuestion } from '../ask/answer.js';
 import { hasGemini } from '../ask/gemini.js';
 import { passagesOf } from '../ask/projectIndex.js';
+import { countQuestion } from '../monitoring/metrics.js';
 import { activeProject, activeProjectDirectory } from '../services/activeProject.js';
 
 export class AskController {
@@ -15,7 +16,9 @@ export class AskController {
     try {
       const { question, write, history } = req.body;
       const root = activeProjectDirectory();
-      res.status(200).json({ success: true, data: await answerQuestion(passagesOf(root), question.trim(), { root, write, history }) });
+      const data = await answerQuestion(passagesOf(root), question.trim(), { root, write, history });
+      countQuestion(data);
+      res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);
     }

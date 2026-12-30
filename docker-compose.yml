@@ -1,4 +1,5 @@
 # docker compose up --build   ->   http://localhost:8088
+# docker compose --profile monitoring up --build   ->   also Grafana, http://localhost:3001
 # Keys and secrets come from server/.env (copy server/.env.example). The database address in it is not used here.
 name: devmind
 
@@ -43,6 +44,8 @@ services:
       GITHUB_CALLBACK_URL: ${PUBLIC_URL:-http://localhost:8088}/auth/github/callback
       # One proxy, the web container, stands between the visitor and the server.
       TRUST_PROXY: 1
+      # For Prometheus. Only the other containers can reach it.
+      METRICS_PORT: 9464
     volumes:
       - repositories:/app/scratch
     depends_on:
@@ -59,6 +62,52 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0
+    command: ['--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.path=/prometheus', '--storage.tsdb.retention.time=15d']
+    ports:
+      - '127.0.0.1:${PROMETHEUS_PORT:-9090}:9090'
+    volumes:
+      - ./docker/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--spider', 'http://127.0.0.1:9090/-/ready']
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.1
+    environment:
+      # Everybody on this computer may look; changing something needs the admin account.
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/devmind.json
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+    ports:
+      - '127.0.0.1:${GRAFANA_PORT:-3001}:3000'
+    volumes:
+      - ./docker/monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./docker/monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./docker/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:3000/api/health']
+      interval: 5s
+      retries: 24
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   database:
   repositories:
+  prometheus:
+  grafana:

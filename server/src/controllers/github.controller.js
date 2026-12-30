@@ -1,6 +1,7 @@
 import { GithubIngestionService } from '../services/githubIngestionService.js';
 import { activeProject } from '../services/activeProject.js';
 import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
+import { measureScan } from '../monitoring/metrics.js';
 
 export class GithubController {
   // GET /api/v1/github/active-repo — The open project of this account, or the sample
@@ -44,7 +45,7 @@ export class GithubController {
       }
 
       // Trigger ingestion pipeline in background
-      GithubIngestionService.analyzeAndSelectRepository(owner, repo, user.githubToken || undefined, user.id).catch((err) => {
+      measureScan(() => GithubIngestionService.analyzeAndSelectRepository(owner, repo, user.githubToken || undefined, user.id)).catch((err) => {
         console.error('[Ingestion Pipeline Error]', err.message);
       });
 

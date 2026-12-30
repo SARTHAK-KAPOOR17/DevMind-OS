@@ -10,7 +10,7 @@ DevMind OS helps you understand a codebase. Connect a GitHub repository and it r
 
 You can try it without an account: the app opens with a built-in sample project, a small bookshop.
 
-**Contents:** [Features](#features) · [Quick start](#quick-start) · [Settings](#settings) · [How it works](#how-it-works) · [API](#api) · [Tests](#tests) · [CI/CD](#cicd) · [Project structure](#project-structure)
+**Contents:** [Features](#features) · [Quick start](#quick-start) · [Settings](#settings) · [How it works](#how-it-works) · [Monitoring](#monitoring) · [API](#api) · [Tests](#tests) · [CI/CD](#cicd) · [Project structure](#project-structure)
 
 ## Features
 
@@ -95,6 +95,7 @@ All settings are in `server/.env`. [`server/.env.example`](server/.env.example) 
 | `GEMINI_MODEL` | No | Model that writes the answers, `gemini-3.5-flash-lite` by default |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` | For GitHub sign-in | GitHub OAuth app |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | For Google sign-in | Google OAuth client |
+| `METRICS_PORT` | No | Port where Prometheus reads the numbers for [monitoring](#monitoring). Off when empty. Docker sets it |
 | `TRUST_PROXY` | Only behind a proxy | Number of proxies in front of the server, so that rate limits count visitors. Docker sets it |
 
 This prints a random value. Run it once for each of the two secrets:
@@ -141,6 +142,33 @@ The Overview, the Change Simulator and the Architecture page work from the code 
 - **Server:** Node.js, Express 4, Prisma 5, PostgreSQL, Passport, Socket.IO
 - **Code analysis:** TypeScript compiler API, Babel, own readers for Python and Prisma
 - **AI:** Google Gemini
+- **Monitoring:** Prometheus, Grafana
+
+## Monitoring
+
+Prometheus collects numbers about the running app and Grafana shows them on a ready-made dashboard. Both are optional and run with Docker:
+
+```bash
+docker compose --profile monitoring up --build
+```
+
+Open <http://localhost:3001>. The dashboard shows:
+
+- whether the server and the database are running
+- requests, errors, response times and the slowest routes
+- questions on the Ask page and how they ended
+- requests to Gemini, how long they take, and whether a limit was reached
+- scanned repositories, memory, processor and live connections
+
+Good to know:
+
+- Looking needs no account. To change something, sign in as `admin` with the password `admin`; Grafana then asks for a new one. `GRAFANA_PASSWORD` sets another password before the first start.
+- Grafana and Prometheus (<http://localhost:9090>) can only be opened from the same computer. `GRAFANA_PORT` and `PROMETHEUS_PORT` change the ports.
+- The numbers contain no questions, code, or names of people and projects. The server offers them on a separate port that the website does not pass on. Keep that port off the internet.
+- Data is kept for 15 days.
+- To stop everything: `docker compose --profile monitoring down`.
+
+The metrics are defined in [`server/src/monitoring/metrics.js`](server/src/monitoring/metrics.js), the dashboard in [`docker/monitoring/grafana/dashboards/devmind.json`](docker/monitoring/grafana/dashboards/devmind.json).
 
 ## API
 
@@ -165,6 +193,7 @@ npm run lint
 npm --prefix server run test:impact
 npm --prefix server run test:overview
 npm --prefix server run test:ask
+npm --prefix server run test:metrics
 npm --prefix server run test:auth
 ```
 
@@ -178,7 +207,7 @@ To measure how good the answers on the Ask page are, run `npm --prefix server ru
 
 1. Lint and build the website
 2. Run every server test suite
-3. Start the whole Docker setup and check the website and the API
+3. Start the whole Docker setup and check the website, the API and the monitoring
 
 When all of it passes on `main` or on a `v*` tag, the images `web`, `server` and `migrate` are published to the GitHub Container Registry.
 
@@ -193,10 +222,11 @@ server/
   src/overview/       Health checks, features, architecture, sample project
   src/twin/           Dependency graph and change impact
   src/intelligence/   Repository scan and code parsing
+  src/monitoring/     Numbers for Prometheus
   src/routes/         API routes
   src/__tests__/      Test suites
   eval/               Questions that measure the answers
   prisma/             Database schema
-docker/               nginx settings of the website
+docker/               Settings of nginx, Prometheus and Grafana
 docker-compose.yml    Website, server and database together
 ```

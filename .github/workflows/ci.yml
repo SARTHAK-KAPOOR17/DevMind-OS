@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Ask, Auth, Overview, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
+        suite: [Ask, Auth, Overview, Metrics, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
     services:
       database:
         image: postgres:17-alpine
@@ -80,14 +80,21 @@ jobs:
             echo "JWT_SECRET=$(openssl rand -hex 32)"
             echo "REFRESH_TOKEN_SECRET=$(openssl rand -hex 32)"
           } > server/.env
-      - run: docker compose up --build --detach --wait --wait-timeout 180 web
+      - run: docker compose --profile monitoring up --build --detach --wait --wait-timeout 180 web prometheus grafana
       - name: Check the website and the API behind it
         run: |
           curl --fail --silent --show-error http://localhost:8088/app/ask | grep '<div id="root">'
           curl --fail --silent --show-error http://localhost:8088/api/v1/overview | grep '"isSample":true'
           curl --fail --silent --show-error http://localhost:8088/api/v1/ask --json '{"question":"How is a password hashed?","write":false}' | grep 'server/utils/password.ts'
+      - name: Check the monitoring
+        run: |
+          # Prometheus reads the server every 10 seconds.
+          timeout 60 bash -c 'until curl --fail --silent http://localhost:9090/api/v1/query --data-urlencode "query=devmind_database_up" | grep "\"1\"]"; do sleep 3; done'
+          curl --fail --silent --show-error http://localhost:3001/api/dashboards/uid/devmind | grep '"title":"DevMind OS"' > /dev/null
+          # Visitors of the website must not see the numbers.
+          if curl --silent http://localhost:8088/metrics | grep devmind_; then exit 1; fi
       - if: failure()
-        run: docker compose logs
+        run: docker compose --profile monitoring logs
 
   publish:
     name: Publish ${{ matrix.image }}

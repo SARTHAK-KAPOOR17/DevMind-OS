@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: DevMind OS
+    type: file
+    # From 11 seconds on Grafana checks by itself; below, it waits for a signal that does not get through on Windows.
+    updateIntervalSeconds: 15
+    options:
+      path: /etc/grafana/dashboards

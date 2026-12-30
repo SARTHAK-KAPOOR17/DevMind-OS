@@ -27,6 +27,9 @@ export const env = {
   /** How many proxies stand in front of the server. Their word on who the visitor is gets believed, nobody else's. */
   TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
 
+  /** Where Prometheus reads how the app is doing. Off when empty; must not be reachable from the internet. */
+  METRICS_PORT: Number(process.env.METRICS_PORT) || 0,
+
   AI_PROVIDER: process.env.AI_PROVIDER || 'gemini',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
   GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',

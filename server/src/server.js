@@ -8,7 +8,7 @@ import cookieParser from 'cookie-parser';
 import passport from 'passport';
 import { env } from './config/env.js';
 import { logger, morganMiddleware } from './utils/logger.js';
-import { connectDatabase } from './config/database.js';
+import { connectDatabase, prisma } from './config/database.js';
 import { configurePassport } from './config/passport.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { apiLimiter } from './middleware/rateLimit.middleware.js';
@@ -21,6 +21,7 @@ import { AIProviderService } from './services/aiProviderService.js';
 import { openProjectOf, projectDirectory } from './services/activeProject.js';
 import { AuthService } from './services/auth.service.js';
 import { readAccessToken } from './utils/authCookies.js';
+import { measureRequests, serveMetrics, watch } from './monitoring/metrics.js';
 import apiRoutes from './routes/index.js';
 import authRoutes from './routes/auth.routes.js';
 
@@ -35,6 +36,8 @@ const io = new SocketIOServer(httpServer, {
 });
 app.set('io', io);
 io.engine.use(cookieParser());
+
+app.use(measureRequests);
 
 // Security & Cookie Middlewares
 app.use(
@@ -217,6 +220,12 @@ process.on('unhandledRejection', (reason) => {
 // Start Server
 const startServer = async () => {
   await connectDatabase();
+  if (env.METRICS_PORT) {
+    watch({ countClients: () => io.engine.clientsCount, checkDatabase: () => prisma.$queryRaw`SELECT 1` });
+    serveMetrics(env.METRICS_PORT)
+      .on('listening', () => logger.info(`Metrics for Prometheus on port ${env.METRICS_PORT}.`))
+      .on('error', (error) => logger.error(`Metrics are not available: ${error.message}`));
+  }
   httpServer.listen(env.PORT, () => {
     const hasKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 0);
     logger.info('[ENV] Loading environment configuration');

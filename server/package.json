@@ -11,6 +11,8 @@
     "test:impact": "node src/__tests__/runChangeImpactTests.js && node src/__tests__/runChangeInputTests.js && node src/__tests__/runChangeConsequenceTests.js && node src/__tests__/runLiveChangeSimulatorTests.js",
     "test:auth": "node src/__tests__/runAuthTests.js",
     "test:overview": "node src/__tests__/runOverviewTests.js",
+    "test:ask": "node src/__tests__/runAskTests.js",
+    "eval:ask": "node eval/runAskEval.js",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate"
   },

@@ -1,0 +1,57 @@
+import { useId, useState } from 'react';
+import { Panel } from '../overview/shared';
+import { AnswerText } from './AnswerText';
+import { SourceList } from './SourceList';
+
+const headingOf = ({ answer, answerable, sources }) => {
+  if (answer && answerable) return 'Where this comes from';
+  if (!sources.length) return null;
+  return answer ? 'The closest places' : 'Best matching places';
+};
+
+export const Answer = ({ result }) => {
+  const id = useId();
+  const [openNumbers, setOpenNumbers] = useState(() => new Set(result.answer ? [] : [result.sources[0]?.number]));
+  const idOf = (number) => `${id}-source-${number}`;
+  const heading = headingOf(result);
+
+  const toggle = (number) =>
+    setOpenNumbers((current) => {
+      const next = new Set(current);
+      if (!next.delete(number)) next.add(number);
+      return next;
+    });
+
+  const showSource = (number) => {
+    setOpenNumbers((current) => new Set(current).add(number));
+    requestAnimationFrame(() => {
+      const item = document.getElementById(idOf(number));
+      item?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+      item?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  };
+
+  return (
+    <Panel>
+      <h2 className="text-base font-semibold text-white [overflow-wrap:anywhere]">{result.question}</h2>
+      {result.notice && <p className="mt-2 text-sm text-amber-300">{result.notice}</p>}
+      {result.answer && (
+        <div className="mt-3">
+          <AnswerText text={result.answer} onCite={showSource} />
+        </div>
+      )}
+      {!result.answer && result.sources.length === 0 && <p className="mt-2 text-sm text-slate-300">Nothing in this project matches these words. Try other words, or the name of a file or function.</p>}
+      {!result.answer && result.sources.length > 0 && result.missing.length > 0 && (
+        <p className="mt-2 text-sm text-slate-300">
+          This project never mentions {result.missing.map((word) => `“${word}”`).join(', ')}, so these places may not be what you are looking for.
+        </p>
+      )}
+      {heading && (
+        <>
+          <h3 className="mb-2 mt-5 text-xs font-medium text-slate-400">{heading}</h3>
+          <SourceList sources={result.sources} idOf={idOf} openNumbers={openNumbers} onToggle={toggle} />
+        </>
+      )}
+    </Panel>
+  );
+};

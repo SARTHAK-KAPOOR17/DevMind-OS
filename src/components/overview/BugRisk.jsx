@@ -75,7 +75,7 @@ export const BugRisk = ({ isSample, fullName, scannedAt, onRescan }) => {
     <Panel>
       <PanelTitle
         title="Where the next bug fix is likely"
-        note="Ranked by a small model that learned from the history of public projects. It is an order, not a prediction for a single file."
+        note={`Ranked by a model that learned from the history of public projects${files.length > 0 ? ` (version ${data.version})` : ''}. It is an order, not a prediction for a single file.`}
       />
       {data && NOTES[data.state] && <p className="mt-4 max-w-xl text-sm text-slate-300">{NOTES[data.state]}</p>}
       {data?.state === 'needs_scan' && (
@@ -98,7 +98,7 @@ export const BugRisk = ({ isSample, fullName, scannedAt, onRescan }) => {
                 <span className="w-4 shrink-0 text-right text-xs font-semibold tabular-nums text-slate-300">{index + 1}.</span>
                 <div className="min-w-0">
                   <FilePath className="block text-[12px] text-slate-100">{file.path}</FilePath>
-                  {file.reasons.length > 0 && <p className="mt-1 text-xs leading-relaxed text-slate-400 first-letter:uppercase">{file.reasons.join(' · ')}</p>}
+                  <p className="mt-1 text-xs leading-relaxed text-slate-400 first-letter:uppercase">{file.reasons.join(' · ') || 'No single count stands out for this file'}</p>
                 </div>
               </div>
               <Link to={simulatorLink(file.path)} aria-label={`Simulate a change in ${file.path}`} className={`${TEXT_LINK} text-xs`}>

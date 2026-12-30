@@ -1,5 +1,6 @@
 # docker compose up --build   ->   http://localhost:8088
 # docker compose --profile monitoring up --build   ->   also Grafana, http://localhost:3001
+# ML_SERVICE_URL=http://ml:8000 docker compose --profile ml up --build   ->   also the larger bug-risk model in Python
 # Keys and secrets come from server/.env (copy server/.env.example). The database address in it is not used here.
 name: devmind
 
@@ -46,11 +47,23 @@ services:
       TRUST_PROXY: 1
       # For Prometheus. Only the other containers can reach it.
       METRICS_PORT: 9464
+      # The larger bug-risk model, off unless it is set. While it is away, the server's own model ranks.
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-}
     volumes:
       - repositories:/app/scratch
     depends_on:
       migrate:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  ml:
+    profiles: [ml]
+    # No ports: only the other containers can reach it. Nothing waits for it.
+    build: ./ml
+    # One large project takes some hundred MB. Past this the ranking process is ended, and the service starts a new one.
+    mem_limit: 2g
+    # Takes over processes that lose their parent.
+    init: true
     restart: unless-stopped
 
   web:

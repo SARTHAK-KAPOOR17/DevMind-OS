@@ -13,6 +13,8 @@ const TRY_AGAIN_AFTER = 15 * 60 * 1000;
 /** Vectors nobody asked for in this time are thrown away. */
 const KEEP_FOR = 90 * 24 * 60 * 60 * 1000;
 
+const IS_LOGIC = /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|rb|php|cs|swift|scala|c|cc|cpp|h|hpp|vue|svelte|prisma|sql)$/i;
+
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const indexes = new WeakMap();
 
@@ -54,8 +56,8 @@ export class MeaningIndex {
       const stored = await load([...this.places.keys()]);
       for (const [hash, vector] of stored) this.put(hash, vector);
       // Code explains a project better than its tests and texts do, so it goes first.
-      const order = { code: 0, document: 1, test: 2 };
-      const missing = this.chunks.map((chunk, id) => [order[chunk.kind], this.hashes[id]]).filter(([, hash]) => !stored.has(hash));
+      const urgency = ({ kind, file }) => (kind === 'test' ? 3 : kind === 'document' ? 2 : IS_LOGIC.test(file) ? 0 : 1);
+      const missing = this.chunks.map((chunk, id) => [urgency(chunk), this.hashes[id]]).filter(([, hash]) => !stored.has(hash));
       this.queue = new Map(missing.sort(([a], [b]) => a - b).map(([, hash]) => [hash, true]));
     }
     while (this.queue.size) {

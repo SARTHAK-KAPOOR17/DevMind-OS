@@ -11,13 +11,17 @@ const SMALL = 6;
 const MAX_CHUNKS = 20_000;
 
 const NOT_TEXT = /\.(?:png|jpe?g|gif|ico|svg|webp|avif|pdf|zip|gz|tar|7z|exe|dll|so|dylib|woff2?|ttf|otf|eot|mp[34]|mov|avi|class|pyc|db|sqlite3?|pem|key|p12|pfx|crt|csv|parquet|map|snap|backup|bak|orig)$/i;
-const NOT_WRITTEN_BY_HAND = /(^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|Pipfile\.lock|composer\.lock|Cargo\.lock|go\.sum)$|\.min\.(?:js|css)$/i;
+/** Lock files, and settings of tools that say nothing about how the project works. */
+const SAYS_NOTHING = /(^|\/)(?:\.(?:git|docker|npm|eslint|prettier)ignore|\.gitattributes|\.gitkeep|\.editorconfig|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|Pipfile\.lock|composer\.lock|Cargo\.lock|go\.sum)$|\.min\.(?:js|css)$/i;
+
+/** How test files are named in languages the dependency graph does not read. */
+const OTHER_TESTS = /_test\.go$|_(?:test|spec)\.rb$|(^|\/)spec\/|Tests?\.(?:java|kt|cs|swift|php|scala)$/;
 
 /** Cuts a project into passages: a function, a class method, a database model, a section of a document. */
 export function chunkProject(root) {
   const chunks = [];
   for (const file of listProjectFiles(root)) {
-    if (isSecretFile(file) || NOT_TEXT.test(file) || NOT_WRITTEN_BY_HAND.test(file)) continue;
+    if (isSecretFile(file) || NOT_TEXT.test(file) || SAYS_NOTHING.test(file)) continue;
     const content = fs.readFileSync(path.join(root, file));
     if (isBinary(content)) continue;
     chunks.push(...chunkFile(file, content.toString('utf-8')));
@@ -30,7 +34,7 @@ export function chunkFile(file, source) {
   const text = maskSecrets(source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
   if (!text.trim()) return [];
   const lines = text.split('\n');
-  const kind = isTestFile(file) ? 'test' : /\.(?:md|mdx|rst|txt)$/i.test(file) ? 'document' : 'code';
+  const kind = isTestFile(file) || OTHER_TESTS.test(file) ? 'test' : /\.(?:md|mdx|rst|txt)$|(^|\/)(?:LICEN[CS]E|COPYING|NOTICE)$/i.test(file) ? 'document' : 'code';
 
   return joinSmall(split(file, text, lines))
     .flatMap((part) => cutLong(part))

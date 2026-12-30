@@ -42,7 +42,8 @@ export async function findPassages(chunks, question, limit = 8, { byMeaning = fa
   const scores = new Map();
   const add = (list, weight) => list.forEach(({ chunk }, rank) => scores.set(chunk, (scores.get(chunk) ?? 0) + weight / (RANK_OFFSET + rank)));
   add(byWord, 1);
-  add(similar, MEANING_WEIGHT);
+  // While only a part has been read, its best match may still be a poor one, so it counts for less.
+  add(similar, (MEANING_WEIGHT * index.done) / chunks.length);
   const passages = [...scores]
     .map(([chunk, score]) => ({ chunk, score: score * keywords.kindFactor(chunk, question) }))
     .sort((a, b) => b.score - a.score)

@@ -113,6 +113,10 @@ await test('functions, methods and routes give a passage its name', () => {
   assert.ok(chunkFile('r.js', "router.post('/login', login);")[0].name.includes('POST /login'));
   assert.ok(chunkFile('m.py', `def first():\n${'    a = 1\n'.repeat(8)}\n@cached\ndef second():\n${'    b = 2\n'.repeat(8)}`).some((chunk) => chunk.name === 'second' && chunk.text.startsWith('@cached')));
 });
+await test('tests are recognised in every language', () => {
+  for (const file of ['a.test.js', 'tests/a.py', 'users/unit_test.go', 'spec/user_spec.rb', 'src/UserServiceTest.java', 'UserTests.cs']) assert.strictEqual(chunkFile(file, 'x')[0].kind, 'test', file);
+  for (const file of ['contest.go', 'src/latest.js', 'Attestation.java', 'src/inspector.rb']) assert.strictEqual(chunkFile(file, 'x')[0].kind, 'code', file);
+});
 await test('a very long function is cut into overlapping passages', () => {
   const chunks = chunkFile('a.js', `function long() {\n${'  step();\n'.repeat(200)}}`);
   assert.ok(chunks.length > 3 && chunks.every((chunk) => chunk.end - chunk.start < 60));
@@ -206,6 +210,16 @@ await test('a used up daily limit keeps what is there and the search goes on', a
   const result = await findPassages(chunks, 'how many copies', 5, { byMeaning: true });
   embedStatus = () => 200;
   assert.deepStrictEqual([result.usedMeaning, result.reading], [true, { done: 40, total: 60 }]);
+});
+await test('a barely started index does not push better word matches aside', async () => {
+  const filler = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`a${i}.js`, `export function filler${i}() { return 'stock ${i}'; }`]));
+  const chunks = chunkProject(project({ ...filler, 'z.js': 'export function checkSignature(token) { return verify(token); }' }));
+  let calls = 0;
+  embedStatus = (texts) => (texts.length > 1 && ++calls > 1 ? 429 : 200);
+  await meaningIndexOf(chunks).building;
+  const { passages, usedMeaning } = await findPassages(chunks, 'Where is checkSignature?', 5, { byMeaning: true });
+  embedStatus = () => 200;
+  assert.deepStrictEqual([usedMeaning, passages[0].file], [true, 'z.js']);
 });
 await test('passages that look promising are read first', () => {
   const chunks = chunkProject(project(Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`f${i}.js`, `run(${i});`]))));

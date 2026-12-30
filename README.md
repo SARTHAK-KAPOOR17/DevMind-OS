@@ -89,7 +89,7 @@ graph TD
 - **Telemetry & Logging**: Winston Logger + Morgan
 
 ### **AI & Repository Intelligence**
-- **LLM Engine**: Google Gemini API (`gemini-3.6-flash`)
+- **LLM Engine**: Google Gemini API (`gemini-3.5-flash-lite` for answers, `gemini-embedding-2` for search)
 - **Git Utilities**: Simple-Git + Native Git Process Handlers
 - **Concurrency**: Native Node Port Management + Concurrently
 
@@ -104,6 +104,7 @@ graph TD
 | `GET /api/v1/github/active-repo` | `GET` | Fetches active scanned repository metadata & health score. |
 | `GET /api/v1/twin/graph` | `GET` | Fetches digital twin architectural graph (nodes & edges). |
 | `GET /api/v1/overview` | `GET` | Report of the account's open project, or of the sample project when there is none: health grade from 13 checks with a final decision, which features are ready to go live, metro map of the features, files to handle with care, quiz, code map, architecture. |
+| `POST /api/v1/ask` | `POST` | Answers a question about the open project and names the files and lines behind it. |
 | `GET /api/v1/history` | `GET` | Returns list of scanned repository historical snapshots. |
 
 ---
@@ -120,7 +121,7 @@ DATABASE_URL="postgresql://postgres:postgres@localhost:5432/devmind?schema=publi
 
 # AI Provider Configuration
 AI_PROVIDER=gemini
-GEMINI_MODEL=gemini-3.6-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY="your-google-gemini-api-key"
 
 # GitHub OAuth Credentials
@@ -162,7 +163,7 @@ cd ..
 # 4. Start the backend and the frontend
 npm run dev
 ```
-Open `http://localhost:5173`. Without an account, the app shows a built-in sample project. AI answers from Gemini need `GEMINI_API_KEY`, and Google or GitHub sign-in needs the matching OAuth credentials.
+Open `http://localhost:5173`. Without an account, the app shows a built-in sample project. The Ask page writes answers when `GEMINI_API_KEY` is set and otherwise only searches. Google or GitHub sign-in needs the matching OAuth credentials.
 
 ### **Run It with Docker**
 
@@ -173,6 +174,17 @@ docker compose up --build
 ```
 Open `http://localhost:8088`. This starts the website (nginx), the server and a PostgreSQL database, and creates the tables. `WEB_PORT` changes the port and `PUBLIC_URL` the address people use, for example `PUBLIC_URL=https://devmind.example.com`. Anything other than `localhost` needs HTTPS, because the sign-in cookies are only sent over a secure connection.
 
+### **Ask: Questions About Your Code (RAG)**
+
+1. **Cut**: the project is cut into functions, methods, routes, database models and document sections. `.env` and key files are skipped, and passwords and keys found in code are masked.
+2. **Read by meaning**: every passage becomes a vector (`gemini-embedding-2`), stored in PostgreSQL under the hash of its text. After a new scan only changed passages are read again.
+3. **Find**: a word search and the vectors are combined, then the dependency graph adds code that the matches call or are called by.
+4. **Answer**: Gemini writes statements that each name their passages. Statements without a source, or with names that appear nowhere in the passages, are dropped. If the code has no answer, it says so.
+
+People choose for each of their projects whether its code may be sent to Google. With "Search only", nothing leaves the server. On Google's free tier, Google may use what it receives to improve its products, and only 100 passages a minute can be read, so a large project takes a while the first time; questions work in the meantime.
+
+`npm --prefix server run eval:ask -- <folder>` measures the answers with the questions in [`server/eval/questions.js`](server/eval/questions.js). The folder needs a checkout of each project listed there, under the name used in the file.
+
 ### **CI/CD**
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`: lint and build of the website, every server test suite, and a start of the whole Docker setup with a check of the website and the API. When all of it passes on `main` or on a `v*` tag, the images `web`, `server` and `migrate` are published to the GitHub Container Registry.
@@ -181,6 +193,7 @@ Open `http://localhost:8088`. This starts the website (nginx), the server and a 
 ```bash
 npm --prefix server run test:impact
 npm --prefix server run test:overview
+npm --prefix server run test:ask
 npm --prefix server run test:auth   # needs TEST_DATABASE_URL, an empty database that may be overwritten
 ```
 

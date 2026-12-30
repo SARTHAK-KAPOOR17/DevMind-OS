@@ -21,6 +21,14 @@ const readMode = (project) => {
   }
 };
 
+/** The last two answered questions, oldest first, so that "and where is it called?" can be understood. */
+const historyOf = (results) =>
+  results
+    .filter((result) => result.answer)
+    .slice(0, 2)
+    .reverse()
+    .map(({ question, understoodAs, answer }) => ({ question: understoodAs ?? question, answer: answer.slice(0, 4000) }));
+
 const request = async (options) => {
   const response = await fetch(`${API_BASE_URL}/ask`, { credentials: 'include', ...options });
   const json = await response.json().catch(() => ({}));
@@ -79,7 +87,7 @@ const AskProject = () => {
     }
     setWaitingFor(asked);
     try {
-      const result = await request({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: asked, write: how === 'answer' }) });
+      const result = await request({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: asked, write: how === 'answer', history: historyOf(results) }) });
       setResults((current) => [{ ...result, id: Date.now() }, ...current]);
       setQuestion('');
     } catch (error) {
@@ -123,7 +131,7 @@ const AskProject = () => {
               onChange={(event) => setQuestion(event.target.value)}
               maxLength={500}
               autoComplete="off"
-              placeholder={examples[0]}
+              placeholder={mode === 'answer' && results.some((result) => result.answer) ? 'Ask a follow-up or something new' : examples[0]}
               className="min-w-0 flex-1 rounded-xl border border-white/15 bg-void-950 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan"
             />
             <button type="submit" disabled={!status || Boolean(waitingFor) || question.trim().length < 3} className={`${PRIMARY} justify-center disabled:cursor-not-allowed disabled:opacity-50`}>
@@ -148,7 +156,7 @@ const AskProject = () => {
           <div className="mt-4 flex flex-col items-start gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center">
             <Switch label="Kind of answer" options={MODES} value={mode} onChange={chooseMode} />
             <p className="text-xs leading-relaxed text-slate-400">
-              {mode === 'answer' ? 'Your question and the matching pieces of code are sent to Google Gemini. Passwords and keys found in the code are hidden first.' : 'Your code stays on this server. You get the matching places, without a written answer.'}
+              {mode === 'answer' ? 'Your question and the code of this project are sent to Google Gemini. Passwords and keys found in the code are hidden first.' : 'Your code stays on this server. You get the matching places, without a written answer.'}
             </p>
           </div>
         )}
@@ -157,9 +165,9 @@ const AskProject = () => {
 
       {needsChoice && (
         <Panel className="border-cyber-cyan/30">
-          <h2 className="text-base font-semibold text-white">May the matching code be sent to Google Gemini?</h2>
+          <h2 className="text-base font-semibold text-white">May the code of this project be sent to Google Gemini?</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
-            To write an answer, DevMind sends your question and up to 10 pieces of code from {status.project}. Passwords and keys it recognises are hidden first. On Google&apos;s free tier, Google may use what it receives to improve its products. You can change this later.
+            To find code by its meaning, DevMind sends the code of {status.project} to Gemini once, and then only what changes. To write an answer, it sends your question and the best matching pieces. Passwords and keys it recognises are hidden first. On Google&apos;s free tier, Google may use what it receives to improve its products. You can change this later.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" className={PRIMARY} onClick={() => choose('answer')}>

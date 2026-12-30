@@ -2,7 +2,8 @@
 const STOP_WORDS = new Set(
   ('a an the and or but if then else of in on at to for from by with without into onto over under as is are was were be been being am do does did done doing have has had can could should would will shall may might must ' +
     'i we you he she it they me us them my our your his her its their this that these those there here what which who whom whose when where why how all any both each few more most other some such only own same so than too very just ' +
-    'about someone somebody anyone people person much many long often exactly currently else tell show explain describe find give please want need know code file files project app application repo repository function functions happen happens work works working used use uses using get gets make made way thing things part place place located live lives implemented implement handled handle handles defined').split(' ')
+    'about someone somebody anyone people person much many long often exactly currently else tell show explain describe find give please want need know code file files project app application repo repository function functions happen happens work works working used use uses using get gets make made way thing things part place place located live lives implemented implement handled handle handles defined ' +
+    'out off up down back away through again also anything something nothing everything').split(' ')
 );
 
 /** Different words developers use for the same idea. Only the question is widened, and with less weight than its own words. */
@@ -76,10 +77,14 @@ export function words(text) {
 const RELATED_STEMS = new Map();
 for (const group of RELATED) for (const word of group) RELATED_STEMS.set(stem(word), [...(RELATED_STEMS.get(stem(word)) ?? []), ...group.map(stem).filter((other) => other !== stem(word))]);
 
+/** "works" and "worked" say as little as "work" does. */
+const STOP_STEMS = new Set([...STOP_WORDS].map(stem));
+const saysSomething = (word) => !STOP_WORDS.has(word) && !(word.length > 3 && STOP_STEMS.has(stem(word)));
+
 /** The stems to look for and how much each one counts. */
 export function questionTerms(question) {
   const text = PHRASES.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), question);
-  const own = [...new Set(words(text).filter((word) => !STOP_WORDS.has(word)).map(stem))];
+  const own = [...new Set(words(text).filter(saysSomething).map(stem))];
   const terms = new Map(own.map((term) => [term, 1]));
   for (const term of own) for (const other of RELATED_STEMS.get(term) ?? []) if (!terms.has(other)) terms.set(other, 0.3);
   return { own, terms };
@@ -115,6 +120,12 @@ export class KeywordIndex {
     this.averageLength = this.lengths.reduce((sum, length) => sum + length, 0) / Math.max(1, chunks.length);
   }
 
+  /** Tests repeat the words of the code they test; they only come first when the question is about tests. */
+  kindFactor(chunk, question) {
+    if (chunk.kind === 'test') return /\b(?:tests?|tested|testing|specs?)\b/i.test(question) ? 1 : 0.45;
+    return chunk.kind === 'document' ? 0.7 : 1;
+  }
+
   /** Words of the question that appear nowhere in the project, not even as a related word. */
   unknownWords(question) {
     const { own } = questionTerms(question);
@@ -131,7 +142,6 @@ export class KeywordIndex {
   /** Best first. `coverage` is the share of the question's own words that the passage contains, rare words counting more. */
   search(question, limit = 20) {
     const { own, terms } = questionTerms(question);
-    const wantsTests = own.includes(stem('test')) || own.includes(stem('spec'));
     const scores = new Map();
     const covered = new Map();
     for (const [term, weight] of terms) {
@@ -154,8 +164,7 @@ export class KeywordIndex {
       .map(([id, score]) => {
         const chunk = this.chunks[id];
         const coverage = (covered.get(id) ?? 0) / wanted;
-        const kindFactor = chunk.kind === 'test' && !wantsTests ? 0.45 : chunk.kind === 'document' ? 0.7 : 1;
-        return { chunk, coverage, score: score * kindFactor * (0.5 + coverage) };
+        return { chunk, coverage, score: score * this.kindFactor(chunk, question) * (0.5 + coverage) };
       })
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);

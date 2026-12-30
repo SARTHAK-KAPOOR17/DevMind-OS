@@ -268,3 +268,15 @@ model ChangeSimulationHistory {
 
   @@map("change_simulation_histories")
 }
+
+/// What a passage of code means, as numbers. Stored by the hash of its text, never with the text itself.
+model CodeEmbedding {
+  hash   String
+  model  String
+  vector Bytes
+  usedAt DateTime @default(now())
+
+  @@id([hash, model])
+  @@index([usedAt])
+  @@map("code_embeddings")
+}

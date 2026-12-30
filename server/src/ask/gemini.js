@@ -7,10 +7,11 @@ const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 const ANSWER_TIMEOUT = 25_000;
 
 export class GeminiError extends Error {
-  constructor(status, message, retryAfter = 0) {
+  constructor(status, message, { retryAfter = 0, isDailyLimit = false } = {}) {
     super(message);
     this.status = status;
     this.retryAfter = retryAfter;
+    this.isDailyLimit = isDailyLimit;
   }
 }
 
@@ -30,8 +31,11 @@ export async function callGemini(model, method, body, timeout) {
     throw new GeminiError(error.name === 'TimeoutError' ? 504 : 502, error.name === 'TimeoutError' ? 'Gemini took too long to answer.' : 'Gemini could not be reached.');
   }
   const { error } = await response.json().catch(() => ({}));
-  const wait = error?.details?.find((detail) => detail.retryDelay)?.retryDelay;
-  throw new GeminiError(response.status, error?.message ?? `Gemini answered with status ${response.status}.`, Number.parseFloat(wait) || 0);
+  const details = error?.details ?? [];
+  throw new GeminiError(response.status, error?.message ?? `Gemini answered with status ${response.status}.`, {
+    retryAfter: Number.parseFloat(details.find((detail) => detail.retryDelay)?.retryDelay) || 0,
+    isDailyLimit: details.some((detail) => detail.violations?.some(({ quotaId }) => /PerDay/i.test(quotaId))),
+  });
 }
 
 /** Asks for an answer in the shape of `schema`; moves on to the next model when one is busy. */
@@ -56,3 +60,22 @@ export async function generateJson({ system, prompt, schema, maxTokens = 1500 })
   }
   throw failure;
 }
+
+export const EMBEDDING_MODEL = 'gemini-embedding-2';
+/** Enough to tell passages of one project apart, at a quarter of the full size. The model returns them normalised. */
+export const DIMENSIONS = 768;
+
+/** One vector per text. This model takes the kind of text as a prefix; see passageText and questionText. */
+export async function embed(texts, timeout = 30_000) {
+  const { embeddings } = await callGemini(
+    EMBEDDING_MODEL,
+    'batchEmbedContents',
+    { requests: texts.map((text) => ({ model: `models/${EMBEDDING_MODEL}`, content: { parts: [{ text }] }, outputDimensionality: DIMENSIONS })) },
+    timeout
+  );
+  if (embeddings?.length !== texts.length) throw new GeminiError(502, 'Gemini sent the wrong number of vectors.');
+  return embeddings.map(({ values }) => Float32Array.from(values));
+}
+
+export const passageText = ({ file, name, text }) => `title: ${file}${name ? `, ${name}` : ''} | text: ${text}`.slice(0, 12_000);
+export const questionText = (question) => `task: code retrieval | query: ${question}`;

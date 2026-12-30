@@ -34,6 +34,7 @@ export const Answer = ({ result }) => {
   return (
     <Panel>
       <h2 className="text-base font-semibold text-white [overflow-wrap:anywhere]">{result.question}</h2>
+      {result.understoodAs && <p className="mt-1 text-xs text-slate-400 [overflow-wrap:anywhere]">Understood as: {result.understoodAs}</p>}
       {result.notice && <p className="mt-2 text-sm text-amber-300">{result.notice}</p>}
       {result.answer && (
         <div className="mt-3">
@@ -44,6 +45,11 @@ export const Answer = ({ result }) => {
       {!result.answer && result.sources.length > 0 && result.missing.length > 0 && (
         <p className="mt-2 text-sm text-slate-300">
           This project never mentions {result.missing.map((word) => `“${word}”`).join(', ')}, so these places may not be what you are looking for.
+        </p>
+      )}
+      {result.reading && (
+        <p className="mt-3 text-xs leading-relaxed text-slate-400">
+          DevMind is still getting to know this project ({Math.floor((100 * result.reading.done) / result.reading.total)}% done), so this answer may miss something. Ask again later for a fuller one.
         </p>
       )}
       {heading && (

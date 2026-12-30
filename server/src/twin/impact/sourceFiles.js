@@ -24,8 +24,8 @@ export function git(root, args) {
 
 export function gitBuffer(root, args) {
   try {
-    return execFileSync('git', ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], {
-      cwd: root,
+    // -C, so that the repository is never the working directory: Windows would look there for git.exe first.
+    return execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], {
       maxBuffer: 256 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true,

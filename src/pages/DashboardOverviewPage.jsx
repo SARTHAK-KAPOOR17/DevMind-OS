@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, GitCompare, RefreshCw, Zap } from 'lucide-react';
 import { useRepositoryContext } from '../context/RepositoryContext';
+import { BugRisk } from '../components/overview/BugRisk';
 import { RepoComparisonModal } from '../components/intelligence/RepoComparisonModal';
 import { CodeMap } from '../components/overview/CodeMap';
 import { HealthReport } from '../components/overview/HealthReport';
@@ -91,6 +92,8 @@ const Report = ({ overview, onRescan, onCompare }) => {
       {overview.readiness.length > 0 && <ReadinessBoard rows={overview.readiness} source={overview.featureMap.source} isBlocked={overview.health.verdict?.decision === 'stop'} />}
 
       {overview.featureMap.features.length > 0 && <MetroMap map={overview.featureMap} />}
+
+      <BugRisk isSample={overview.isSample} fullName={overview.fullName} scannedAt={overview.scannedAt} onRescan={onRescan} />
 
       {overview.health.verdict && (
         <div className={`grid gap-6 ${overview.quiz.length > 0 ? 'lg:grid-cols-2' : ''}`}>

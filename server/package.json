@@ -13,7 +13,9 @@
     "test:overview": "node src/__tests__/runOverviewTests.js",
     "test:ask": "node src/__tests__/runAskTests.js",
     "test:metrics": "node src/__tests__/runMetricsTests.js",
+    "test:bugrisk": "node src/__tests__/runBugRiskTests.js && node src/__tests__/runBugRiskLiveTests.js && node src/__tests__/runBugRiskServiceTests.js && node src/__tests__/runBugRiskLoadTests.js",
     "eval:ask": "node eval/runAskEval.js",
+    "eval:bugrisk": "node ml/evaluate.js",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate"
   },

@@ -16,7 +16,7 @@ You can try it without an account: the app opens with a built-in sample project,
 
 | Page | What it does |
 | :--- | :--- |
-| **Overview** | Grades the project from A to D with up to 13 checks, such as secrets in the code, unprotected endpoints, tests, complexity and copied code. Says whether anything speaks against a release, and shows which features are ready, which files need care, and a short quiz about the project. |
+| **Overview** | Grades the project from A to D with up to 13 checks, such as secrets in the code, unprotected endpoints, tests, complexity and copied code. Says whether anything speaks against a release, and shows which features are ready, which files need care, and a short quiz about the project. A small [machine learning model](#bug-risk-model) ranks the files where the next bug fix is likely, from the history GitHub has now. |
 | **Change Simulator** | Shows what a change would affect before you make it: files, functions, API routes and tests, directly and indirectly, with a risk score. The change can be an edit, a deleted file, uncommitted Git changes or a description. The report can be downloaded. |
 | **Architecture** | Draws the project from its code: folders and what they depend on, data models, screens, endpoints, live messages and the settings it needs. |
 | **Ask** | Answers questions about the project in plain language and names the source of every statement. Understands follow-up questions, and says so when the code has no answer. |
@@ -118,10 +118,13 @@ graph LR
     G --> A[Architecture]
     G --> Q[Ask]
     P --> Q
+    R --> H[History of two years]
+    H --> B[Bug-risk model]
+    B --> O
     Q <--> M[Google Gemini]
 ```
 
-The Overview, the Change Simulator and the Architecture page work from the code alone. Only Ask uses Google Gemini.
+The Change Simulator and the Architecture page work from the code alone, the Overview from the code and its Git history. Only Ask uses Google Gemini.
 
 ### Ask (RAG)
 
@@ -129,6 +132,25 @@ The Overview, the Change Simulator and the Architecture page work from the code 
 2. **Read by meaning:** each passage becomes a vector (`gemini-embedding-2`), stored in PostgreSQL under the hash of its text. After a new scan, only changed passages are read again.
 3. **Find:** a word search and the vectors are combined. The dependency graph then adds code that the matches call or are called by.
 4. **Answer:** Gemini writes statements that name their passages. Statements without a source, or with names that appear nowhere in the passages, are dropped.
+
+### Bug-risk model
+
+The Overview ranks source files by how likely a bug fix is to touch them in the next six months.
+
+- **Model:** a logistic regression with four inputs per file, each compared with the other files of the project: number of changes, how recent they are, lines, and complexity. It was trained on public projects and runs on the server without any AI service.
+- **Live data:** the server keeps the history of the last two years of each connected repository, without the code. While somebody looks at the Overview, it checks GitHub every five minutes and ranks again when there are new commits.
+- **Tested on 23 projects it had never seen**, in eight languages, looking only at what was known at the time:
+
+| Order of the files | Average precision | Of the first 10 files, later fixed |
+| :--- | ---: | ---: |
+| **Model** | **0.469** | **60%** |
+| Lines × (1 + changes) | 0.455 | 58% |
+| Largest first | 0.427 | 53% |
+| Most changed first | 0.414 | 53% |
+| Most bug fixes so far | 0.382 | 53% |
+| Random | 0.151 | 13% |
+
+What it cannot do: it gives an order, not a prediction for a single file. It favours large files that change often, so it does not save reading time per line, and its lead over the simple formula is small. Bug fixes are recognised by the first line of the commit message, which is sometimes wrong. A project needs six months of history with 30 commits, 20 source files and 5 bug fixes.
 
 ### Privacy
 
@@ -178,6 +200,7 @@ The main endpoints. They answer for the open project of the account, or for the 
 | :--- | :--- | :--- |
 | `GET /api/health` | No | State of the server and whether Gemini is set up |
 | `GET /api/v1/overview` | No | The report behind the Overview and Architecture pages |
+| `GET /api/v1/bug-risk` | No | Files where the next bug fix is likely, and the latest commit on GitHub |
 | `GET /api/v1/ask` | No | Which project is open and whether answers can be written |
 | `POST /api/v1/ask` | No | Answers a question: `{ "question": "…", "write": true }`. With `"write": false` it only searches |
 | `GET /api/v1/twin/files` | No | Files that can be used in the Change Simulator |
@@ -192,6 +215,7 @@ The main endpoints. They answer for the open project of the account, or for the 
 npm run lint
 npm --prefix server run test:impact
 npm --prefix server run test:overview
+npm --prefix server run test:bugrisk
 npm --prefix server run test:ask
 npm --prefix server run test:metrics
 npm --prefix server run test:auth
@@ -200,6 +224,8 @@ npm --prefix server run test:auth
 `test:auth` needs `TEST_DATABASE_URL`, the address of an empty database that may be overwritten. `test:ask` uses it too when it is set.
 
 To measure how good the answers on the Ask page are, run `npm --prefix server run eval:ask -- <folder>`. It uses the questions in [`server/eval/questions.js`](server/eval/questions.js); the folder needs a checkout of each project listed there.
+
+To repeat the test of the bug-risk model, run `npm --prefix server run eval:bugrisk -- <folder> --test` and again with `--confirmation` (18 projects added after the first result, with the model unchanged). The folder needs a bare clone named `<owner>_<name>.git` of each project in [`server/ml/projects.js`](server/ml/projects.js). Newer clones give slightly different numbers.
 
 ## CI/CD
 
@@ -219,6 +245,7 @@ src/                  Website
   components/         Parts of the pages
 server/
   src/ask/            Search and answers (RAG)
+  src/bugRisk/        Bug-risk model and the live history from GitHub
   src/overview/       Health checks, features, architecture, sample project
   src/twin/           Dependency graph and change impact
   src/intelligence/   Repository scan and code parsing
@@ -226,6 +253,7 @@ server/
   src/routes/         API routes
   src/__tests__/      Test suites
   eval/               Questions that measure the answers
+  ml/                 Training and testing of the bug-risk model
   prisma/             Database schema
 docker/               Settings of nginx, Prometheus and Grafana
 docker-compose.yml    Website, server and database together

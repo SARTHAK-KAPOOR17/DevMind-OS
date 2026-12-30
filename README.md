@@ -1,221 +1,202 @@
-# 🧠 DevMind OS — Proposal & Architectural Blueprint for a Repository-Grounded AI Developer Intelligence Platform
+# DevMind OS
 
-> **Project Proposal**: A next-generation developer intelligence platform designed to connect to any GitHub repository, parse source code AST trees, evaluate architectural health, and deliver repository-grounded AI explanations powered by Google Gemini 3.6 Flash.
+[![CI/CD](https://github.com/SARTHAK-KAPOOR17/DevMind-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/SARTHAK-KAPOOR17/DevMind-OS/actions/workflows/ci.yml)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-5FA04E?logo=nodedotjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-4285F4?logo=googlegemini&logoColor=white)
 
----
+DevMind OS helps you understand a codebase. Connect a GitHub repository and it reads the code, grades its health, draws its architecture, shows what a change would break, and answers questions with the files and lines behind each answer.
 
-[![DevMind OS Proposal](https://img.shields.io/badge/DevMind%20OS-Project%20Proposal-00F0FF?style=for-the-badge&logo=cpu&logoColor=white)](https://github.com/)
-[![Target Architecture](https://img.shields.io/badge/Architecture-Full%20Stack%20AI-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
-[![Planned Stack](https://img.shields.io/badge/Stack-React%2019%20%7C%20Node%20%7C%20JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![AI Engine](https://img.shields.io/badge/AI%20Engine-Gemini%203.6%20Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+You can try it without an account: the app opens with a built-in sample project, a small bookshop.
 
----
+**Contents:** [Features](#features) · [Quick start](#quick-start) · [Settings](#settings) · [How it works](#how-it-works) · [API](#api) · [Tests](#tests) · [CI/CD](#cicd) · [Project structure](#project-structure)
 
-## 📌 1. Project Vision & Problem Statement
+## Features
 
-### **The Problem**
-Modern software codebases are growing faster than human developer comprehension. Software engineers spend **over 60% of their daily bandwidth** reading existing code, tracing complex inter-module dependencies, and attempting to predict breaking changes rather than writing feature logic. Standard AI chat assistants frequently hallucinate file structures, import paths, and function call chains because they lack deep, verified AST context.
+| Page | What it does |
+| :--- | :--- |
+| **Overview** | Grades the project from A to D with up to 13 checks, such as secrets in the code, unprotected endpoints, tests, complexity and copied code. Says whether anything speaks against a release, and shows which features are ready, which files need care, and a short quiz about the project. |
+| **Change Simulator** | Shows what a change would affect before you make it: files, functions, API routes and tests, directly and indirectly, with a risk score. The change can be an edit, a deleted file, uncommitted Git changes or a description. The report can be downloaded. |
+| **Architecture** | Draws the project from its code: folders and what they depend on, data models, screens, endpoints, live messages and the settings it needs. |
+| **Ask** | Answers questions about the project in plain language and names the source of every statement. Understands follow-up questions, and says so when the code has no answer. |
 
-### **The Proposed Solution**
-**DevMind OS** is envisioned as an autonomous, repository-grounded AI developer intelligence platform. Instead of displaying static dashboards or returning ungrounded LLM responses, DevMind OS will analyze actual scanned source code, parse Babel AST symbol trees, construct a digital twin dependency graph, and deliver precise explanations backed by **Google Gemini 3.6 Flash**.
+**Languages:** the dependency graph covers JavaScript, TypeScript, Python and Prisma schemas. Ask also searches code in other languages and documentation.
 
-When built, DevMind OS will answer:
-1. **WHY** something is happening in the codebase.
-2. **WHAT** specific files, functions, or modules are causing an architectural bottleneck.
-3. **WHAT** will break across the dependency call graph if a developer changes a specific file.
-4. **HOW** the codebase architecture actually functions under the hood.
+**Accounts:** people sign in with email and password, Google or GitHub. Signing in is needed to connect a repository. Private repositories need the GitHub sign-in.
 
----
+## Quick start
 
-## ⚡ 2. Core Capabilities & Proposed Features
+### With Docker
 
-When fully implemented, the platform will deliver the following core features:
+You need [Docker](https://docs.docker.com/get-docker/).
 
-### **🚀 1. Real-Time Repository Ingestion Pipeline**
-- **Automated Repository Intake**: Connects to public or authenticated private GitHub repositories via OAuth 2.0 or HTTPS.
-- **9-Stage Processing Pipeline**: Executes an intake workflow covering token validation, cloning, recursive file scanning, AST parsing, metric generation, vector indexing, and database persistence.
+1. Get the code:
 
-### **🔍 2. Babel AST Symbol & Architecture Parser**
-- **Deep Syntax Inspection**: Parses JavaScript and TypeScript files using `@babel/parser` and `@babel/traverse`.
-- **Structural Classification**: Automatically identifies and indexes functions, classes, interfaces, React components, Express routes, controllers, middleware, and database models.
+   ```bash
+   git clone https://github.com/SARTHAK-KAPOOR17/DevMind-OS.git
+   cd DevMind-OS
+   ```
 
-### **🔮 3. Digital Twin Impact Simulator**
-- **Blast Radius Calculation**: Simulates file deletions, function refactoring, or API contract changes before code is committed.
-- **Dependency Graph Mapping**: Traces upstream and downstream caller-callee chains to highlight breaking risk areas.
+2. Copy `server/.env.example` to `server/.env` and set `JWT_SECRET` and `REFRESH_TOKEN_SECRET` (see [Settings](#settings)).
 
-### **📊 4. Architectural Maintainability Engine**
-- **Automated Health Index**: Calculates a 100-point maintainability score (Grades A+ to C) based on cyclomatic complexity, coupling index, function length, and duplicated logic.
-- **Evidence-Based Explanations**: Provides line-by-line breakdowns explaining why a specific file lowers or improves overall repository health.
+3. Start everything:
 
-### **🧠 5. Intent-Aware Conversational AI Senior Architect**
-- **Dynamic Context Grounding**: Integrates Google Gemini 3.6 Flash (`gemini-3.6-flash`).
-- **Intent Classification**:
-  - *Casual Greetings* ("hi how are you?") → Quick, natural conversational responses.
-  - *Authentication Traces* ("What is JWT authentication?") → Traces token flow in scanned files.
-  - *Change Impact Queries* ("What happens if I change file X?") → Traces dependency blast radius.
-  - *Full Overview Requests* ("Explain everything about this project") → Generates complete architecture reports.
+   ```bash
+   docker compose up --build
+   ```
 
----
+Open <http://localhost:8088>. This starts the website, the server and a PostgreSQL database, and creates the tables. `DATABASE_URL` from `server/.env` is not used here.
 
-## 🏗 3. Planned Architecture & System Flow
+To change the port, set `WEB_PORT` and also `PUBLIC_URL`, the address people open, for example `WEB_PORT=9000` and `PUBLIC_URL=http://localhost:9000`. Any address other than `localhost` needs HTTPS, because the sign-in cookies are only sent over a secure connection.
+
+### Without Docker
+
+You need Node.js 22.12 or newer, Git and a PostgreSQL database.
+
+1. Get the code and install the packages:
+
+   ```bash
+   git clone https://github.com/SARTHAK-KAPOOR17/DevMind-OS.git
+   cd DevMind-OS
+   npm install
+   npm --prefix server install
+   ```
+
+2. Copy `server/.env.example` to `server/.env` and set `DATABASE_URL`, `JWT_SECRET` and `REFRESH_TOKEN_SECRET`.
+
+3. Create the database client and the tables. Run this again after an update that changes `server/prisma/schema.prisma`:
+
+   ```bash
+   cd server
+   npx prisma generate
+   npx prisma db push
+   cd ..
+   ```
+
+4. Start the server (port 4000) and the website (port 5173) together:
+
+   ```bash
+   npm run dev
+   ```
+
+Open <http://localhost:5173>.
+
+## Settings
+
+All settings are in `server/.env`. [`server/.env.example`](server/.env.example) is the template to copy. Never commit `server/.env`.
+
+| Setting | Needed | What it is for |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Yes, except with Docker | Address of the PostgreSQL database |
+| `JWT_SECRET`, `REFRESH_TOKEN_SECRET` | Yes | Two different long random values that protect sign-in |
+| `FRONTEND_URL`, `CORS_ORIGIN` | Yes, except with Docker | Address of the website. The values in the example fit local use |
+| `GEMINI_API_KEY` | For written answers on the Ask page | Key from [Google AI Studio](https://aistudio.google.com/apikey). Without it, Ask only searches |
+| `GEMINI_MODEL` | No | Model that writes the answers, `gemini-3.5-flash-lite` by default |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` | For GitHub sign-in | GitHub OAuth app |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | For Google sign-in | Google OAuth client |
+| `TRUST_PROXY` | Only behind a proxy | Number of proxies in front of the server, so that rate limits count visitors. Docker sets it |
+
+This prints a random value. Run it once for each of the two secrets:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+With Docker, the OAuth callback addresses are `http://localhost:8088/auth/github/callback` and `http://localhost:8088/auth/google/callback`.
+
+## How it works
 
 ```mermaid
-graph TD
-    A[GitHub Repository / Public URL] -->|Phase 1: Clone & Intake| B[Git Ingestion Engine]
-    B -->|Phase 2: Recursive File Scanning| C[Babel AST Parser]
-    C -->|Phase 3: Symbol Graph & Indexing| D[Digital Twin Engine & PostgreSQL DB]
-    D -->|Phase 4: Structured AST Context| E[Intent-Aware AI Provider]
-    E -->|Phase 5: Grounded Inference| F[Google Gemini 3.6 Flash API]
-    F -->|Phase 6: Real-Time WebSockets| G[React 19 Cyberpunk Command Center UI]
+graph LR
+    R[GitHub repository] --> S[Scan and parse the code]
+    S --> G[Dependency graph]
+    S --> P[Passages for search]
+    G --> O[Overview]
+    G --> C[Change Simulator]
+    G --> A[Architecture]
+    G --> Q[Ask]
+    P --> Q
+    Q <--> M[Google Gemini]
 ```
 
----
+The Overview, the Change Simulator and the Architecture page work from the code alone. Only Ask uses Google Gemini.
 
-## 💻 4. Planned Technology Stack
+### Ask (RAG)
 
-### **Frontend (Client Command Center)**
-- **Framework**: React 19 + JavaScript (Vite 8)
-- **Styling**: Vanilla CSS3 + TailwindCSS 4 (Cyberpunk / Glassmorphism Dark Mode)
-- **Animations**: Framer Motion 12
-- **Icons**: Lucide React
-- **Real-Time Data**: Socket.IO Client 4
+1. **Cut:** the project is cut into functions, methods, routes, data models and document sections. `.env` and key files are skipped, and passwords and keys recognised in code are masked.
+2. **Read by meaning:** each passage becomes a vector (`gemini-embedding-2`), stored in PostgreSQL under the hash of its text. After a new scan, only changed passages are read again.
+3. **Find:** a word search and the vectors are combined. The dependency graph then adds code that the matches call or are called by.
+4. **Answer:** Gemini writes statements that name their passages. Statements without a source, or with names that appear nowhere in the passages, are dropped.
 
-### **Backend (Production Engine)**
-- **Runtime**: Node.js (ES Modules)
-- **Framework**: Express.js 4
-- **AST Parsing**: Babel Parser (`@babel/parser`, `@babel/traverse`)
-- **Database / ORM**: PostgreSQL + Prisma 5
-- **Authentication**: Passport.js (GitHub & Google OAuth 2.0 + JWT Cookie Sessions)
-- **Telemetry & Logging**: Winston Logger + Morgan
+### Privacy
 
-### **AI & Repository Intelligence**
-- **LLM Engine**: Google Gemini API (`gemini-3.5-flash-lite` for answers, `gemini-embedding-2` for search)
-- **Git Utilities**: Simple-Git + Native Git Process Handlers
-- **Concurrency**: Native Node Port Management + Concurrently
+- For their own projects, people choose whether code may be sent to Google. With "Search only", Ask sends nothing.
+- On Google's free tier, Google may use what it receives to improve its products.
+- The free tier also limits how many passages can be read per minute and per day, so a large project takes a while the first time. Questions work in the meantime.
 
----
+### Built with
 
-## 📡 5. Planned API Architecture & Health Endpoints
+- **Website:** React 19, Vite 8, Tailwind CSS 4, Framer Motion, Socket.IO
+- **Server:** Node.js, Express 4, Prisma 5, PostgreSQL, Passport, Socket.IO
+- **Code analysis:** TypeScript compiler API, Babel, own readers for Python and Prisma
+- **AI:** Google Gemini
 
-| Endpoint | Method | Planned Description |
+## API
+
+The main endpoints. They answer for the open project of the account, or for the sample project when there is none.
+
+| Endpoint | Sign-in | What it does |
 | :--- | :--- | :--- |
-| `GET /api/health` | `GET` | Lightweight server readiness & Gemini AI health status. |
-| `POST /api/v1/github/select-repo` | `POST` | Triggers complete 9-stage repository ingestion pipeline. |
-| `GET /api/v1/github/active-repo` | `GET` | Fetches active scanned repository metadata & health score. |
-| `GET /api/v1/twin/graph` | `GET` | Fetches digital twin architectural graph (nodes & edges). |
-| `GET /api/v1/overview` | `GET` | Report of the account's open project, or of the sample project when there is none: health grade from 13 checks with a final decision, which features are ready to go live, metro map of the features, files to handle with care, quiz, code map, architecture. |
-| `POST /api/v1/ask` | `POST` | Answers a question about the open project and names the files and lines behind it. |
-| `GET /api/v1/history` | `GET` | Returns list of scanned repository historical snapshots. |
+| `GET /api/health` | No | State of the server and whether Gemini is set up |
+| `GET /api/v1/overview` | No | The report behind the Overview and Architecture pages |
+| `GET /api/v1/ask` | No | Which project is open and whether answers can be written |
+| `POST /api/v1/ask` | No | Answers a question: `{ "question": "…", "write": true }`. With `"write": false` it only searches |
+| `GET /api/v1/twin/files` | No | Files that can be used in the Change Simulator |
+| `POST /api/v1/twin/simulate` | No | Shows what a change would affect |
+| `GET /api/v1/github/active-repo` | No | The open project and its scan |
+| `POST /api/v1/github/select-repo` | Yes | Connects and scans a GitHub repository |
+| `GET /api/v1/history` | No | Projects scanned before; empty without an account |
 
----
-
-## 🛠 6. Proposed Setup & Environment Strategy
-
-When implemented, the system will support a **single-command developer startup**:
-
-### **Environment Configuration (`server/.env`)**
-```env
-PORT=4000
-NODE_ENV=development
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/devmind?schema=public"
-
-# AI Provider Configuration
-AI_PROVIDER=gemini
-GEMINI_MODEL=gemini-3.5-flash-lite
-GEMINI_API_KEY="your-google-gemini-api-key"
-
-# GitHub OAuth Credentials
-GITHUB_CLIENT_ID="your-github-client-id"
-GITHUB_CLIENT_SECRET="your-github-client-secret"
-GITHUB_CALLBACK_URL="http://localhost:4000/auth/github/callback"
-
-# Google OAuth Credentials
-GOOGLE_CLIENT_ID="your_google_client_id"
-GOOGLE_CLIENT_SECRET="your_google_client_secret"
-GOOGLE_CALLBACK_URL="http://localhost:4000/auth/google/callback"
-
-# Sign-in sessions (JWT): two different long random values
-JWT_SECRET="your_random_access_secret"
-REFRESH_TOKEN_SECRET="your_random_refresh_secret"
-
-# Address of the website: sign-in returns here, and only these origins may use the API
-FRONTEND_URL="http://localhost:5173"
-CORS_ORIGIN="http://localhost:5173"
-```
-
-### **Run It Locally**
-
-You need Node.js 22.12 or newer and a PostgreSQL database.
+## Tests
 
 ```bash
-# 1. Install the frontend and the backend
-npm install
-npm --prefix server install
-
-# 2. Create server/.env from server/.env.example, then set DATABASE_URL, JWT_SECRET and REFRESH_TOKEN_SECRET
-
-# 3. Generate the database client and create the tables
-cd server
-npx prisma generate
-npx prisma db push
-cd ..
-
-# 4. Start the backend and the frontend
-npm run dev
-```
-Open `http://localhost:5173`. Without an account, the app shows a built-in sample project. The Ask page writes answers when `GEMINI_API_KEY` is set and otherwise only searches. Google or GitHub sign-in needs the matching OAuth credentials.
-
-### **Run It with Docker**
-
-Only Docker is needed. Create `server/.env` as above (`DATABASE_URL` is not used here), then:
-
-```bash
-docker compose up --build
-```
-Open `http://localhost:8088`. This starts the website (nginx), the server and a PostgreSQL database, and creates the tables. `WEB_PORT` changes the port and `PUBLIC_URL` the address people use, for example `PUBLIC_URL=https://devmind.example.com`. Anything other than `localhost` needs HTTPS, because the sign-in cookies are only sent over a secure connection.
-
-### **Ask: Questions About Your Code (RAG)**
-
-1. **Cut**: the project is cut into functions, methods, routes, database models and document sections. `.env` and key files are skipped, and passwords and keys found in code are masked.
-2. **Read by meaning**: every passage becomes a vector (`gemini-embedding-2`), stored in PostgreSQL under the hash of its text. After a new scan only changed passages are read again.
-3. **Find**: a word search and the vectors are combined, then the dependency graph adds code that the matches call or are called by.
-4. **Answer**: Gemini writes statements that each name their passages. Statements without a source, or with names that appear nowhere in the passages, are dropped. If the code has no answer, it says so.
-
-People choose for each of their projects whether its code may be sent to Google. With "Search only", nothing leaves the server. On Google's free tier, Google may use what it receives to improve its products, and only 100 passages a minute can be read, so a large project takes a while the first time; questions work in the meantime.
-
-`npm --prefix server run eval:ask -- <folder>` measures the answers with the questions in [`server/eval/questions.js`](server/eval/questions.js). The folder needs a checkout of each project listed there, under the name used in the file.
-
-### **CI/CD**
-
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`: lint and build of the website, every server test suite, and a start of the whole Docker setup with a check of the website and the API. When all of it passes on `main` or on a `v*` tag, the images `web`, `server` and `migrate` are published to the GitHub Container Registry.
-
-### **Tests**
-```bash
+npm run lint
 npm --prefix server run test:impact
 npm --prefix server run test:overview
 npm --prefix server run test:ask
-npm --prefix server run test:auth   # needs TEST_DATABASE_URL, an empty database that may be overwritten
+npm --prefix server run test:auth
 ```
 
-### **Single-Command Startup**
-```bash
-npm run dev
+`test:auth` needs `TEST_DATABASE_URL`, the address of an empty database that may be overwritten. `test:ask` uses it too when it is set.
+
+To measure how good the answers on the Ask page are, run `npm --prefix server run eval:ask -- <folder>`. It uses the questions in [`server/eval/questions.js`](server/eval/questions.js); the folder needs a checkout of each project listed there.
+
+## CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`:
+
+1. Lint and build the website
+2. Run every server test suite
+3. Start the whole Docker setup and check the website and the API
+
+When all of it passes on `main` or on a `v*` tag, the images `web`, `server` and `migrate` are published to the GitHub Container Registry.
+
+## Project structure
+
+```text
+src/                  Website
+  pages/              Overview, Change Simulator, Architecture, Ask, sign-in
+  components/         Parts of the pages
+server/
+  src/ask/            Search and answers (RAG)
+  src/overview/       Health checks, features, architecture, sample project
+  src/twin/           Dependency graph and change impact
+  src/intelligence/   Repository scan and code parsing
+  src/routes/         API routes
+  src/__tests__/      Test suites
+  eval/               Questions that measure the answers
+  prisma/             Database schema
+docker/               nginx settings of the website
+docker-compose.yml    Website, server and database together
 ```
-*(Will automatically launch both the Express backend on port 4000 and the Vite React frontend on port 5173).*
-
----
-
-## 🎯 7. Roadmap & Project Milestones
-
-- [ ] **Phase 1**: Design & Validate Babel AST Symbol Extraction Engine
-- [ ] **Phase 2**: Define PostgreSQL & Prisma Schema for Codebase Dependency Graphing
-- [ ] **Phase 3**: Integrate Google Gemini 3.6 Flash AI Engine & Intent Classifier
-- [ ] **Phase 4**: Develop React 19 Cyberpunk UI Command Center with Socket.IO Real-Time Telemetry
-- [ ] **Phase 5**: Build Digital Twin Impact Simulator & Blast Radius Engine
-- [ ] **Phase 6**: Conduct End-to-End Validation & Multi-Repo Switching Benchmarks
-
----
-
-<p align="center">
-  <b>DevMind OS Project Proposal & Architectural Blueprint</b>
-</p>

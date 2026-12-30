@@ -30,7 +30,9 @@ const historyOf = (results) =>
     .map(({ question, understoodAs, answer }) => ({ question: understoodAs ?? question, answer: answer.slice(0, 4000) }));
 
 const request = async (options) => {
-  const response = await fetch(`${API_BASE_URL}/ask`, { credentials: 'include', ...options });
+  const response = await fetch(`${API_BASE_URL}/ask`, { credentials: 'include', ...options }).catch(() => {
+    throw new Error('The DevMind OS server is not answering. Check that it is running, then try again.');
+  });
   const json = await response.json().catch(() => ({}));
   if (!response.ok || !json.success) throw new Error(json.errors?.[0]?.message || json.message || `The server answered with status ${response.status}.`);
   return json.data;
@@ -51,6 +53,7 @@ const AskProject = () => {
   const [needsChoice, setNeedsChoice] = useState(null);
   const [failure, setFailure] = useState(null);
   const [results, setResults] = useState([]);
+  const [attempt, setAttempt] = useState(0);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -58,6 +61,7 @@ const AskProject = () => {
     request()
       .then((data) => {
         if (!isCurrent) return;
+        setFailure(null);
         setStatus(data);
         setMode(!data.canWrite ? 'search' : (readMode(data.project) ?? (data.isSample ? 'answer' : null)));
       })
@@ -65,7 +69,7 @@ const AskProject = () => {
     return () => {
       isCurrent = false;
     };
-  }, []);
+  }, [attempt]);
 
   const chooseMode = (next) => {
     setMode(next);
@@ -182,9 +186,14 @@ const AskProject = () => {
 
       <div aria-live="polite" className="space-y-6">
         {failure && (
-          <p role="alert" className="rounded-xl border border-amber-500/40 bg-void-900 p-4 text-sm text-amber-300">
-            {failure}
-          </p>
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-void-900 p-4 text-sm text-amber-300">
+            <p>{failure}</p>
+            {!status && (
+              <button type="button" className={SECONDARY} onClick={() => setAttempt((count) => count + 1)}>
+                Try again
+              </button>
+            )}
+          </div>
         )}
         {waitingFor && <p className="text-sm text-slate-300">Reading the code to answer “{waitingFor}”…</p>}
         {results.map((result) => (

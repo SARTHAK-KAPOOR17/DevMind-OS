@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!devmind_ml
+!model
+devmind_ml/experiments
+**/__pycache__

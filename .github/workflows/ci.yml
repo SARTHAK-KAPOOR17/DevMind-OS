@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Ask, Auth, Overview, Metrics, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
+        suite: [Ask, Auth, Overview, Metrics, BugRisk, BugRiskLive, BugRiskService, BugRiskLoad, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
     services:
       database:
         image: postgres:17-alpine

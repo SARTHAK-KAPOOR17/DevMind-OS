@@ -144,7 +144,7 @@ await test('git is never started inside the repository', async () => {
     syncBuiltinESMExports();
   }
   assert.ok(calls.length >= 3);
-  for (const { args, options } of calls) assert.deepStrictEqual([options.cwd, args[0], args[1]], [undefined, '-C', odd]);
+  for (const { args, options } of calls) assert.deepStrictEqual([options.cwd, args[0]], [undefined, `--git-dir=${odd}`]);
 });
 
 console.log('Features');

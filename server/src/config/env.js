@@ -1,5 +1,8 @@
 import dotenv from 'dotenv';
 
+// Otherwise Windows looks for git.exe in the working directory first, where a downloaded repository could have planted one.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
+
 dotenv.config();
 
 export const env = {

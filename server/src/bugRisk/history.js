@@ -3,15 +3,16 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * Runs git without a shell. A clone made without file contents must never download them on the way. The repository is
- * named with -C and never made the working directory: Windows looks there for git.exe first, so a planted one would run.
+ * Runs git without a shell. A clone made without file contents must never download them on the way. The clone is named
+ * with --git-dir: Git then never takes a repository around an invalid one, and never has it as its working directory,
+ * where Windows would look for git.exe first.
  */
 export function runGit(gitDirectory, args, { input, encoding = 'utf8' } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'git',
       // The mailmap is a file in the repository, which such a clone does not have.
-      ['-C', gitDirectory, '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-c', 'log.showSignature=false', '-c', 'log.mailmap=false', ...args],
+      [`--git-dir=${gitDirectory}`, '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-c', 'log.showSignature=false', '-c', 'log.mailmap=false', ...args],
       { encoding, maxBuffer: 512 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } },
       (error, stdout) => (error ? reject(error) : resolve(stdout))
     );
@@ -40,7 +41,7 @@ const seconds = (moment) => `@${Math.floor(new Date(moment).getTime() / 1000)} +
 
 /** The commits at which a shortened history was cut off. */
 async function cutOffCommits(gitDirectory) {
-  const file = path.resolve(gitDirectory, (await runGit(gitDirectory, ['rev-parse', '--git-path', 'shallow'])).trim());
+  const file = path.resolve((await runGit(gitDirectory, ['rev-parse', '--git-path', 'shallow'])).trim());
   return new Set(fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
 }
 

@@ -1,0 +1,87 @@
+import { createHash } from 'crypto';
+import fs from 'fs';
+import { projectDirectory } from '../services/activeProject.js';
+import { logger } from '../utils/logger.js';
+import { assessInWorker } from './assess.js';
+import { DAY } from './features.js';
+import { withHistory } from './liveHistory.js';
+
+const VERSION = '0.1.1';
+const CHECK_EVERY = 5 * 60 * 1000;
+const MAX_RESULTS = 1000;
+
+const results = new Map();
+
+const EMPTY = { files: [], checkedAt: null, latestCommit: null, newCommits: null, checkFailed: false };
+
+/** The folder of the scan, or null when its files are no longer on the server. */
+function scannedFolder(project) {
+  try {
+    return projectDirectory(project);
+  } catch {
+    return null;
+  }
+}
+
+async function check(entry, project, { token, ...options }) {
+  const clock = options.now ?? Date.now;
+  const { owner, name, fullName, scannedAt } = project.analysis;
+  const root = scannedFolder(project);
+  try {
+    if (!root) {
+      entry.answer = { ...EMPTY, state: 'needs_scan' };
+      return;
+    }
+    const found = await withHistory(owner, name, { ...options, token, now: clock() }, async ({ directory, since, head }) => {
+      // The same commits and the same scan rank the same, except that the weight of a change fades from day to day.
+      if (entry.ranked?.head === head && clock() - entry.ranked.at < DAY) return entry.ranked.found;
+      // The token stays here: the worker only reads what is on this disk.
+      const assessed = await assessInWorker({ directory, since, root, scannedAt, now: clock() }, options);
+      entry.ranked = { head, at: clock(), found: assessed };
+      return assessed;
+    });
+    entry.answer = { ...EMPTY, ...(found.isShort ? { state: 'not_enough_history' } : found), checkedAt: new Date(clock()).toISOString() };
+  } catch (error) {
+    logger.warn(`[BugRisk] ${fullName} could not be checked: ${error.message}`);
+    // The files can go while they are being read. Otherwise the last good result stays, marked as old.
+    if (!fs.existsSync(root)) entry.answer = { ...EMPTY, state: 'needs_scan' };
+    else if (entry.answer.checkedAt) entry.answer = { ...entry.answer, checkFailed: true };
+    else entry.answer = { ...EMPTY, state: 'unavailable' };
+  } finally {
+    entry.checkedOn = clock();
+    entry.isChecking = false;
+  }
+}
+
+/** Forgets the results used longest ago. One that is being checked stays, or the next request would start over. */
+function forgetOldest(limit) {
+  for (const [key, entry] of results) {
+    if (results.size <= limit) return;
+    if (!entry.isChecking) results.delete(key);
+  }
+}
+
+/**
+ * Where a bug fix is likely next in the open project, from the history GitHub has now. Answers at once: looking at
+ * GitHub happens behind it, and the next request sees what it found. `options` are for tests.
+ */
+export function bugRiskOf(project, token, options = {}) {
+  const { analysis } = project;
+  const about = { version: VERSION, fullName: analysis.fullName, scannedAt: analysis.scannedAt };
+  if (!analysis.cloneUrl || analysis.overview?.isSample) return { ...about, state: 'sample', ...EMPTY, isChecking: false };
+
+  // A result is only shown to someone with the same repository, the same scan of it and the same way into GitHub.
+  const who = token ? createHash('sha256').update(token).digest('hex') : '';
+  const key = [analysis.owner, analysis.name, analysis.scannedAt, who].join(' ').toLowerCase();
+  const entry = results.get(key) ?? { answer: { ...EMPTY, state: 'preparing' }, checkedOn: -DAY, isChecking: false };
+  results.delete(key);
+  results.set(key, entry);
+
+  if (!entry.isChecking && (options.now ?? Date.now)() - entry.checkedOn >= CHECK_EVERY) {
+    entry.isChecking = true;
+    // Started after this answer has gone out, so that even the first quick steps do not hold it up.
+    setImmediate(() => check(entry, project, { ...options, token }));
+  }
+  forgetOldest(options.maxResults ?? MAX_RESULTS);
+  return { ...about, ...entry.answer, isChecking: entry.isChecking };
+}

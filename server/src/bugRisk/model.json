@@ -1,0 +1,135 @@
+{
+  "version": "0.1.0",
+  "features": [
+    "commits",
+    "weightedChanges",
+    "lines",
+    "complexity"
+  ],
+  "l2": 0.1,
+  "intercept": -0.007102566477354738,
+  "weights": [
+    0.2691164884025816,
+    0.2467533341075288,
+    0.34597718096428065,
+    0.34616122375346736
+  ],
+  "mean": [
+    0.57626892027624,
+    0.5742691068727316,
+    0.5839928895201223,
+    0.5807651599353353
+  ],
+  "scale": [
+    0.29026972048275956,
+    0.2915561309054074,
+    0.2980217070453796,
+    0.2940445401516716
+  ],
+  "trainingProjects": [
+    {
+      "project": "expressjs/express",
+      "head": "2b40687138943154feb41dbf378b3c795db54c72"
+    },
+    {
+      "project": "axios/axios",
+      "head": "e9c14fc86c19d0ae803f6b4f0cb318e6c94b1787"
+    },
+    {
+      "project": "sindresorhus/got",
+      "head": "4167819633e1f340d1279e35a9996676dcbbc35f"
+    },
+    {
+      "project": "fastify/fastify",
+      "head": "cacaf30e2d2b7e476baa06760ccf9aea4cd1d49a"
+    },
+    {
+      "project": "honojs/hono",
+      "head": "e5918fd32b515eae9fdc6660b2213e301ff51aaf"
+    },
+    {
+      "project": "colinhacks/zod",
+      "head": "43ef1883df72bf73116cd49c5f9e5be057a6ced1"
+    },
+    {
+      "project": "pallets/click",
+      "head": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0"
+    },
+    {
+      "project": "encode/starlette",
+      "head": "a82d6354056b4a4e6454d95868677077b7fbb60d"
+    },
+    {
+      "project": "celery/celery",
+      "head": "a81ddb86eb84ee395cc776ee18caa4b226ffcfc5"
+    },
+    {
+      "project": "louislam/uptime-kuma",
+      "head": "45eaf9d33836029ea6376b68468a2e744824db23"
+    },
+    {
+      "project": "umami-software/umami",
+      "head": "71b7be542490e6b7b342e4cf6873af592fbc1833"
+    },
+    {
+      "project": "healthchecks/healthchecks",
+      "head": "5be35706cf0a054fab1aff4d52ec3aa1e9a97ebc"
+    }
+  ],
+  "snapshots": 65,
+  "files": 12303,
+  "crossValidation": {
+    "bestRule": "size x changes",
+    "results": {
+      "logistic l2=0.1": {
+        "ap": 0.6234614367085303,
+        "auc": 0.821122525632524,
+        "top20": 0.5476320939122387,
+        "precision10": 0.6353571428571428,
+        "lines20": 0.14548787422534748
+      },
+      "most changed": {
+        "ap": 0.5520202820451737,
+        "auc": 0.7822787441943256,
+        "top20": 0.5167656181496109,
+        "precision10": 0.5984962606837607,
+        "lines20": 0.1522394391170758
+      },
+      "most changed recently": {
+        "ap": 0.4541069266004585,
+        "auc": 0.6694737840450369,
+        "top20": 0.41893390418466553,
+        "precision10": 0.4916977641229124,
+        "lines20": 0.15353513742281058
+      },
+      "most past fixes": {
+        "ap": 0.5076768740475671,
+        "auc": 0.7021188640623782,
+        "top20": 0.4609501333847765,
+        "precision10": 0.5480862701201371,
+        "lines20": 0.1535939864854821
+      },
+      "largest file": {
+        "ap": 0.5955536587810344,
+        "auc": 0.8067002857946477,
+        "top20": 0.5370040706940252,
+        "precision10": 0.6130357142857142,
+        "lines20": 0.11797558363876659
+      },
+      "size x changes": {
+        "ap": 0.619161031702043,
+        "auc": 0.8198909123344674,
+        "top20": 0.5534252581990464,
+        "precision10": 0.6230505952380953,
+        "lines20": 0.13010382138139068
+      },
+      "random": {
+        "ap": 0.25310528383311254,
+        "auc": 0.5,
+        "top20": 0.20528687046460792,
+        "precision10": 0.21096678835341712,
+        "lines20": 0.19999999999999998
+      }
+    }
+  }
+}

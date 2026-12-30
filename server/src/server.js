@@ -25,6 +25,7 @@ import apiRoutes from './routes/index.js';
 import authRoutes from './routes/auth.routes.js';
 
 const app = express();
+app.set('trust proxy', env.TRUST_PROXY);
 const httpServer = createServer(app);
 const io = new SocketIOServer(httpServer, {
   cors: {

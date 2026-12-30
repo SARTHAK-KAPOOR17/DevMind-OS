@@ -19,7 +19,7 @@ const FUNCTION_KINDS = new Set(['function', 'method', 'component', 'hook']);
 /** Entry point of the change simulator. The analysis itself lives in ./impact. */
 export class ImpactAnalyzer {
   /** A change given as text: "rename function X to Y", "remove cookieParser", a file, a route or a package. */
-  static analyzeChangeRequest(input, targetDir = process.cwd()) {
+  static analyzeChangeRequest(input, targetDir) {
     const root = path.resolve(targetDir);
     const change = parseChangeRequest(input);
     const { graph } = getRepositoryGraph(root);
@@ -49,7 +49,7 @@ export class ImpactAnalyzer {
     return toResult(graph, analysis, change, input.changeDescription, target);
   }
 
-  static analyzeTarget(targetId, targetDir = process.cwd()) {
+  static analyzeTarget(targetId, targetDir) {
     return this.analyzeChangeRequest({ targetId }, targetDir);
   }
 

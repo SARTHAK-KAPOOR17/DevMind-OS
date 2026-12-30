@@ -1,7 +1,7 @@
 import { RepoSummarizer } from '../summary/repoSummarizer.js';
 
 export class DocGenerator {
-  static generateDocs(targetDir = process.cwd()) {
+  static generateDocs(targetDir) {
     const summary = RepoSummarizer.summarize(targetDir);
 
     const readme = `# DevMind OS — Project Documentation

@@ -420,7 +420,7 @@ function parseTextFallback(
 }
 
 export class RepositoryIndexBuilder {
-  static build(rootDir = process.cwd()) {
+  static build(rootDir) {
     const files = listProjectFiles(rootDir).map((file) =>
       parseSourceFile(rootDir, path.join(rootDir, file), file, path.extname(file).toLowerCase())
     );

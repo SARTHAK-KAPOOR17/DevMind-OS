@@ -37,11 +37,18 @@ export const clearAuthCookies = (res) => {
   }
 };
 
+/**
+ * A token is a text. Anything else, which a JSON body or a `j:` cookie can carry, would be read by the database as a
+ * condition, such as "every session but the empty one".
+ */
+const asToken = (value) => (typeof value === 'string' && value ? value : undefined);
+
 export const readAccessToken = (req) => {
-  if (req.cookies?.[ACCESS_COOKIE]) return req.cookies[ACCESS_COOKIE];
+  const cookie = asToken(req.cookies?.[ACCESS_COOKIE]);
+  if (cookie) return cookie;
   const header = req.headers.authorization;
   return header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
 };
 
 export const readRefreshToken = (req) =>
-  req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken || undefined;
+  asToken(req.cookies?.[REFRESH_COOKIE]) ?? asToken(req.body?.refreshToken);

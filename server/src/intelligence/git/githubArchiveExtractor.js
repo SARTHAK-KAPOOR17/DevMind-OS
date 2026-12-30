@@ -1,9 +1,38 @@
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
+import { isGitFolder } from '../../twin/impact/sourceFiles.js';
 import { logger } from '../../utils/logger.js';
 
+/** The whole body, counted while it is read: the length a server announces may be missing or wrong. */
+async function readAtMost(response, maxBytes) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+    if (size > maxBytes) throw Object.assign(new Error(`The archive is larger than ${maxBytes} bytes.`), { isTooLarge: true });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 export class GithubArchiveExtractor {
+  static maxDownloadBytes = 300 * 1024 ** 2;
+  /** For all the addresses that are tried together. */
+  static downloadTimeMs = 2 * 60_000;
+
+  /**
+   * Unpacks within limits that are checked from the headers, before anything is written. adm-zip writes only plain files
+   * and folders, also for an entry that is a link, and nothing outside the destination.
+   */
+  static unpack(zipPath, destinationPath, { maxBytes = 1024 ** 3, maxEntries = 200_000 } = {}) {
+    const zip = new AdmZip(zipPath, { maxSize: maxBytes });
+    if (zip.getEntryCount() > maxEntries) throw new Error(`The archive holds more than ${maxEntries} entries.`);
+    // A repository holds no Git folder. One from an archive would be obeyed as if this server had made it.
+    if (zip.getEntries().some((entry) => entry.entryName.split(/[\\/]/).some(isGitFolder))) throw new Error('The archive holds a Git folder.');
+    zip.extractAllTo(destinationPath, true);
+  }
+
   static async downloadAndExtractArchive(
     owner,
     repo,
@@ -34,6 +63,7 @@ export class GithubArchiveExtractor {
 
     let buffer = null;
     let lastError = null;
+    const signal = AbortSignal.timeout(this.downloadTimeMs);
 
     for (const url of archiveUrls) {
       try {
@@ -41,6 +71,7 @@ export class GithubArchiveExtractor {
         const res = await fetch(url, {
           headers: url.includes('api.github.com') ? headers : { 'User-Agent': 'DevMind-OS-Engine' },
           redirect: 'follow',
+          signal,
         });
 
         if (!res.ok) {
@@ -50,8 +81,7 @@ export class GithubArchiveExtractor {
           continue;
         }
 
-        const arrayBuffer = await res.arrayBuffer();
-        const downloadedBuffer = Buffer.from(arrayBuffer);
+        const downloadedBuffer = await readAtMost(res, this.maxDownloadBytes);
 
         if (downloadedBuffer.length > 0) {
           buffer = downloadedBuffer;
@@ -61,6 +91,8 @@ export class GithubArchiveExtractor {
       } catch (fetchErr) {
         lastError = new Error(`Fetch network error connecting to ${url}: ${fetchErr.message}`);
         logger.warn(`[GithubArchiveExtractor] ${lastError.message}`);
+        // The other addresses lead to the same files, and the time for all of them is over.
+        if (fetchErr.isTooLarge || signal.aborted) break;
       }
     }
 
@@ -86,9 +118,7 @@ export class GithubArchiveExtractor {
       }
       fs.mkdirSync(destinationPath, { recursive: true });
 
-      // Decompress zip using AdmZip
-      const zip = new AdmZip(tempZipPath);
-      zip.extractAllTo(destinationPath, true);
+      this.unpack(tempZipPath, destinationPath);
 
       // Check if wrapper folder was created (e.g. owner-repo-hash/)
       const entries = fs.readdirSync(destinationPath);

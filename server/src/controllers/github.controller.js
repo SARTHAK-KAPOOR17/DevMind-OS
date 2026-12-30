@@ -2,6 +2,7 @@ import { GithubIngestionService } from '../services/githubIngestionService.js';
 import { activeProject } from '../services/activeProject.js';
 import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
 import { measureScan } from '../monitoring/metrics.js';
+import { NOT_A_REPOSITORY, repositoryName } from '../services/scanFolder.js';
 
 export class GithubController {
   // GET /api/v1/github/active-repo — The open project of this account, or the sample
@@ -40,8 +41,8 @@ export class GithubController {
         return res.status(400).json({ success: false, message: 'Missing owner or repo in request body' });
       }
       // Both become part of a folder name on this server.
-      if (![owner, repo].every((part) => typeof part === 'string' && /^[\w.-]+$/.test(part.trim()) && !/^\.+$/.test(part.trim()))) {
-        return res.status(400).json({ success: false, message: 'That is not a GitHub repository. Use a link such as https://github.com/owner/name.' });
+      if (!repositoryName(owner, repo)) {
+        return res.status(400).json({ success: false, message: NOT_A_REPOSITORY });
       }
 
       // Trigger ingestion pipeline in background
@@ -107,13 +108,16 @@ export class GithubController {
   // GET /api/v1/github/repo-details — Fetch Real GitHub stats
   static async getRepoDetails(req, res, next) {
     try {
-      const { owner, repo } = req.query;
       const user = req.user;
       const token = user?.githubToken;
 
-      if (!owner || !repo) {
+      if (!req.query.owner || !req.query.repo) {
         return res.status(400).json({ success: false, message: 'Missing owner or repo query parameters' });
       }
+      // Both become part of an address that is asked with the person's token.
+      const names = repositoryName(req.query.owner, req.query.repo);
+      if (!names) return res.status(400).json({ success: false, message: NOT_A_REPOSITORY });
+      const { owner, repo } = names;
 
       const headers = {
         Accept: 'application/vnd.github.v3+json',

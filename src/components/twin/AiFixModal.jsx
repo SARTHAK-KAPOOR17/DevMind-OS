@@ -207,9 +207,11 @@ export const AiFixModal = ({
               <span>Patch Successfully Applied!</span>
             </div>
             <p className="text-slate-300 font-sans">{applyResult.message}</p>
-            <div className="text-[11px] font-mono text-cyber-cyan">
-              Git Branch: <code className="text-white bg-white/10 px-1.5 py-0.5 rounded">{applyResult.branchName}</code> (Main branch was untouched)
-            </div>
+            {applyResult.branchName && (
+              <div className="text-[11px] font-mono text-cyber-cyan">
+                Git Branch: <code className="text-white bg-white/10 px-1.5 py-0.5 rounded">{applyResult.branchName}</code> (Main branch was untouched)
+              </div>
+            )}
           </div>
         )}
 

@@ -54,7 +54,7 @@ await test('thirty projects at once all get ready, with few processes', async ()
   assert.strictEqual(count.mostWorkers, 2);
 });
 await test('a result being checked is never thrown out, however many there are', async () => {
-  const some = many.slice(0, 6).map((item) => ({ analysis: { ...item.analysis, scannedAt: new Date().toISOString() } }));
+  const some = many.slice(0, 6).map((item) => ({ ...item, analysis: { ...item.analysis, scannedAt: new Date().toISOString() } }));
   let answers;
   for (let tries = 0; tries < 600; tries++) {
     answers = some.map((item) => bugRiskOf(item, undefined, { ...options, maxResults: 2 }));

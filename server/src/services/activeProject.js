@@ -7,6 +7,7 @@ import { RepoScanner } from '../intelligence/scanner/repoScanner.js';
 import { SAMPLE_FILES, SAMPLE_NAME, sampleHistory } from '../overview/sampleProject.js';
 import { logger } from '../utils/logger.js';
 import { buildAnalysis, countSymbols } from './repositoryAnalysis.js';
+import { scanFolder } from './scanFolder.js';
 
 /**
  * Which project a request is about. Every account has its own open project; people without a project, and people who
@@ -81,7 +82,7 @@ function cache(userId, project) {
 }
 
 export function setOpenProject(userId, historyId, analysis) {
-  cache(userId, { historyId, analysis });
+  cache(userId, { historyId, userId, analysis });
   if (historyId) remember(userId, historyId);
 }
 
@@ -104,7 +105,7 @@ export async function openProjectOf(userId) {
     (await prisma.repositoryHistory.findFirst({ where: { userId }, orderBy: { scannedAt: 'desc' } }));
   if (!row) return getSampleProject();
 
-  const project = { historyId: row.id, analysis: row.analysisData };
+  const project = { historyId: row.id, userId, analysis: row.analysisData };
   cache(userId, project);
   return project;
 }
@@ -120,12 +121,23 @@ export const withActiveProject = async (req, _res, next) => {
 
 export const activeProject = () => currentRequest.getStore() ?? getSampleProject();
 
+/** A stored row may name anything, so only the account, owner and name decide. No account: only the sample. */
+function folderOf({ analysis, userId }) {
+  if (!userId) return analysis.scratchDir === SAMPLE_DIRECTORY ? SAMPLE_DIRECTORY : null;
+  try {
+    return scanFolder(userId, analysis.owner, analysis.name);
+  } catch {
+    return null;
+  }
+}
+
 /** The files of a project. Hosts that clear their disk lose them, and then only a new scan brings them back. */
-export function projectDirectory({ analysis }) {
-  const candidates = [analysis.scratchDir, path.resolve(process.cwd(), 'scratch', 'repos', `${analysis.owner}_${analysis.name}`)];
-  const found = candidates.find((directory) => directory && fs.existsSync(directory));
-  if (!found) throw new ApiError(409, `The files of ${analysis.fullName} are no longer on the server. Scan the project again to continue.`);
-  return found;
+export function projectDirectory(project) {
+  const folder = folderOf(project);
+  if (!folder || !fs.existsSync(folder)) {
+    throw new ApiError(409, `The files of ${project.analysis.fullName} are no longer on the server. Scan the project again to continue.`);
+  }
+  return folder;
 }
 
 export const activeProjectDirectory = () => projectDirectory(activeProject());

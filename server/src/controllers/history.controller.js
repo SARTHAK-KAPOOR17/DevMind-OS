@@ -1,14 +1,38 @@
+import fs from 'fs';
+import { inTurn } from '../bugRisk/liveHistory.js';
 import { prisma } from '../config/database.js';
 import { forgetOpenProject, setOpenProject } from '../services/activeProject.js';
 import { overviewOf } from '../services/overviewService.js';
 import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
 import { ApiError } from '../middleware/error.middleware.js';
+import { scanFolder } from '../services/scanFolder.js';
+import { logger } from '../utils/logger.js';
 
 /** What a list needs. The analysis itself can be several MB. */
 const LISTED = {
   id: true, repoName: true, owner: true, fullName: true, repoUrl: true, defaultBranch: true, provider: true, healthGrade: true,
   maintainabilityScore: true, totalFiles: true, totalLoc: true, primaryLanguage: true, framework: true, techStack: true, scannedAt: true,
 };
+
+/**
+ * Removes the account's copy of a deleted project, in turn with scans into the same folder. It stays when the account
+ * has a project that uses it, such as one scanned again meanwhile.
+ */
+async function removeFiles(userId, { owner, repoName }) {
+  try {
+    const folder = scanFolder(userId, owner, repoName);
+    await inTurn(folder, async () => {
+      const others = await prisma.repositoryHistory.findMany({ where: { userId }, select: { owner: true, repoName: true } });
+      const isUsed = others.some((other) => `${other.owner}/${other.repoName}`.toLowerCase() === `${owner}/${repoName}`.toLowerCase());
+      if (!isUsed) await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 3 });
+    });
+  } catch (error) {
+    logger.warn(`[History] The files of ${owner}/${repoName} could not be removed: ${error.message}`);
+  }
+}
+
+/** The database cannot hold this character, so no project has such an id. */
+const isImpossibleId = (id) => id.includes('\0');
 
 export class HistoryController {
   /** The signed-in person's own scans. Nobody signed in means there is no history to show. */
@@ -29,6 +53,8 @@ export class HistoryController {
 
   static async selectHistoryItem(req, res) {
     try {
+      if (isImpossibleId(req.params.id)) return res.status(404).json({ success: false, error: 'History record not found' });
+
       const historyItem = await prisma.repositoryHistory.findFirst({
         where: { id: req.params.id, userId: req.user.id },
       });
@@ -48,6 +74,12 @@ export class HistoryController {
 
   static async deleteHistoryItem(req, res) {
     try {
+      if (isImpossibleId(req.params.id)) return res.status(404).json({ success: false, error: 'History record not found' });
+
+      const row = await prisma.repositoryHistory.findFirst({
+        where: { id: req.params.id, userId: req.user.id },
+        select: { owner: true, repoName: true },
+      });
       const { count } = await prisma.repositoryHistory.deleteMany({
         where: { id: req.params.id, userId: req.user.id },
       });
@@ -55,6 +87,7 @@ export class HistoryController {
         return res.status(404).json({ success: false, error: 'History record not found' });
       }
       forgetOpenProject(req.user.id, req.params.id);
+      if (row) await removeFiles(req.user.id, row);
       return res.json({ success: true, message: 'History record deleted' });
     } catch (err) {
       return res.status(500).json({ success: false, error: err.message });
@@ -64,6 +97,9 @@ export class HistoryController {
   static async compareRepositories(req, res) {
     try {
       const { repoIdA, repoIdB } = req.body;
+      // Anything but a text would be read by the database as a condition.
+      if (![repoIdA, repoIdB].every((id) => typeof id === 'string' && id)) return res.status(400).json({ success: false, error: 'Name the two projects to compare' });
+      if ([repoIdA, repoIdB].some(isImpossibleId)) return res.status(404).json({ success: false, error: 'One or both repository history snapshots not found' });
       const historyA = await prisma.repositoryHistory.findFirst({ where: { id: repoIdA, userId: req.user.id } });
       const historyB = await prisma.repositoryHistory.findFirst({ where: { id: repoIdB, userId: req.user.id } });
 
@@ -74,7 +110,7 @@ export class HistoryController {
       // Both scores have to come from the same formula, so older projects get the current report first.
       const describe = async (row) => {
         const analysis = row.analysisData;
-        const { health } = await overviewOf({ historyId: row.id, analysis });
+        const { health } = await overviewOf({ historyId: row.id, userId: req.user.id, analysis });
         return {
           id: row.id,
           fullName: row.fullName,

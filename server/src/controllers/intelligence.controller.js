@@ -6,17 +6,19 @@ import { AIRadarEngine } from '../intelligence/radar/aiRadarEngine.js';
 import { GithubIngestionService } from '../services/githubIngestionService.js';
 import { activeProject, activeProjectDirectory } from '../services/activeProject.js';
 import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
+import { NOT_A_REPOSITORY, repositoryName } from '../services/scanFolder.js';
+import { openProjectFile } from '../services/projectFile.js';
+import { toPosix } from '../twin/impact/sourceFiles.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { logger } from '../utils/logger.js';
 import path from 'path';
-import fs from 'fs';
 
 export class IntelligenceController {
   static async triggerScan(req, res, next) {
     try {
       const { repositoryId, repoUrl } = req.body;
 
-      if (!repositoryId || !repoUrl) {
+      if (!repositoryId || typeof repoUrl !== 'string' || !repoUrl) {
         throw new ApiError(400, 'Bad Request: repositoryId and repoUrl are required');
       }
 
@@ -24,6 +26,8 @@ export class IntelligenceController {
       const urlParts = cleanUrl.split('/');
       const repo = urlParts.pop() || repositoryId;
       const owner = urlParts.pop() || 'external';
+      // Both become part of a folder name on this server.
+      if (!repositoryName(owner, repo)) throw new ApiError(400, NOT_A_REPOSITORY);
 
       GithubIngestionService.analyzeAndSelectRepository(owner, repo, req.user.githubToken || undefined, req.user.id).catch((err) => {
         logger.error(`Direct repository intelligence scan failed for ${repositoryId}:`, err);
@@ -72,17 +76,15 @@ export class IntelligenceController {
 
   static async getAstSymbols(req, res, next) {
     try {
-      const filePath = req.query.filePath || path.join(process.cwd(), 'src', 'App.jsx');
+      const { filePath } = req.query;
+      if (typeof filePath !== 'string' || !filePath) throw new ApiError(400, 'Bad Request: filePath is required');
 
-      if (!fs.existsSync(filePath)) {
-        throw new ApiError(404, `File not found for AST parsing at ${filePath}`);
-      }
-
-      const astResult = AstParser.parseFile(filePath);
+      const { root, file } = openProjectFile(filePath);
+      const astResult = AstParser.parseFile(file);
 
       res.status(200).json({
         success: true,
-        data: astResult,
+        data: { ...astResult, filePath: toPosix(path.relative(root, file)) },
       });
     } catch (error) {
       next(error);
@@ -91,9 +93,10 @@ export class IntelligenceController {
 
   static async getArchitecture(req, res, next) {
     try {
-      const scanResult = RepoScanner.scanDirectory(process.cwd());
+      const targetDir = activeProjectDirectory();
+      const scanResult = RepoScanner.scanDirectory(targetDir);
       const architecture = ArchClassifier.classify(scanResult.files);
-      const dependencies = DependencyAnalyzer.analyze(process.cwd());
+      const dependencies = DependencyAnalyzer.analyze(targetDir);
 
       res.status(200).json({
         success: true,
@@ -140,7 +143,7 @@ export class IntelligenceController {
         throw new ApiError(404, 'No active repository scanned.');
       }
 
-      const data = AiPriorityQueueEngine.computeMaintainabilityWhy(activeRepo);
+      const data = AiPriorityQueueEngine.computeMaintainabilityWhy(activeRepo, activeProjectDirectory());
       res.status(200).json({
         success: true,
         data,
@@ -155,7 +158,7 @@ export class IntelligenceController {
       const { AiPriorityQueueEngine } = await import('../services/aiPriorityQueueEngine.js');
       const activeRepo = activeProject().analysis;
       if (!activeRepo) throw new ApiError(404, 'No active repository scanned.');
-      const data = AiPriorityQueueEngine.computeSecurityWhy(activeRepo);
+      const data = AiPriorityQueueEngine.computeSecurityWhy(activeRepo, activeProjectDirectory());
       res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);
@@ -167,7 +170,7 @@ export class IntelligenceController {
       const { AiPriorityQueueEngine } = await import('../services/aiPriorityQueueEngine.js');
       const activeRepo = activeProject().analysis;
       if (!activeRepo) throw new ApiError(404, 'No active repository scanned.');
-      const data = AiPriorityQueueEngine.computeTestingWhy(activeRepo);
+      const data = AiPriorityQueueEngine.computeTestingWhy(activeRepo, activeProjectDirectory());
       res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);
@@ -179,7 +182,7 @@ export class IntelligenceController {
       const { AiPriorityQueueEngine } = await import('../services/aiPriorityQueueEngine.js');
       const activeRepo = activeProject().analysis;
       if (!activeRepo) throw new ApiError(404, 'No active repository scanned.');
-      const data = AiPriorityQueueEngine.computeDependencyWhy(activeRepo);
+      const data = AiPriorityQueueEngine.computeDependencyWhy(activeRepo, activeProjectDirectory());
       res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);
@@ -191,7 +194,7 @@ export class IntelligenceController {
       const { AiPriorityQueueEngine } = await import('../services/aiPriorityQueueEngine.js');
       const activeRepo = activeProject().analysis;
       if (!activeRepo) throw new ApiError(404, 'No active repository scanned.');
-      const data = AiPriorityQueueEngine.computeMaintainabilityWhy(activeRepo);
+      const data = AiPriorityQueueEngine.computeMaintainabilityWhy(activeRepo, activeProjectDirectory());
       res.status(200).json({ success: true, data: { ...data, scoreType: 'architecture' } });
     } catch (error) {
       next(error);
@@ -207,7 +210,7 @@ export class IntelligenceController {
         throw new ApiError(404, 'No active repository scanned.');
       }
 
-      const data = AiPriorityQueueEngine.computePriorityQueue(activeRepo);
+      const data = AiPriorityQueueEngine.computePriorityQueue(activeRepo, activeProjectDirectory());
       res.status(200).json({
         success: true,
         data,

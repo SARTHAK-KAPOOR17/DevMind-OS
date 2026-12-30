@@ -3,7 +3,7 @@ import { RepoService } from '../services/repo.service.js';
 export class RepoController {
   static async connectRepo(req, res, next) {
     try {
-      const repo = await RepoService.connectRepo(req.body);
+      const repo = await RepoService.connectRepo(req.body, req.user.id);
       res.status(201).json({
         success: true,
         message: 'Repository connected successfully',
@@ -16,7 +16,7 @@ export class RepoController {
 
   static async getRepoById(req, res, next) {
     try {
-      const repo = await RepoService.getRepoById(req.params.repoId);
+      const repo = await RepoService.getRepoById(req.params.repoId, req.user.id);
       res.status(200).json({
         success: true,
         data: repo,
@@ -28,7 +28,7 @@ export class RepoController {
 
   static async listReposByProject(req, res, next) {
     try {
-      const repos = await RepoService.listReposByProject(req.params.projectId);
+      const repos = await RepoService.listReposByProject(req.params.projectId, req.user.id);
       res.status(200).json({
         success: true,
         data: repos,

@@ -121,6 +121,7 @@ export function declarationsOfFile(graph, file) {
 export function readGitChanges(root, options = {}) {
   if (!isGitRoot(root)) throw new ChangeInputError('This repository has no git history to compare with. Edit a file in the simulator instead.');
   const base = options.base || 'HEAD';
+  if (base.length > 200) throw new ChangeInputError('The git revision is too long.');
   if (!/^[\w./~^@-]+$/.test(base) || base.startsWith('-')) throw new ChangeInputError(`Invalid git revision "${base}".`);
   const resolved = git(root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])?.trim();
   if (!resolved) throw new ChangeInputError(`Git revision "${base}" does not exist in this repository.`);

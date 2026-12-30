@@ -12,18 +12,12 @@ export const requireOrgRole = (allowedRoles) => {
         return next(new ApiError(401, 'Unauthorized'));
       }
 
-      if (!orgId) {
+      // Anything but a text would be read by the database as a condition.
+      if (typeof orgId !== 'string' || !orgId) {
         return next(new ApiError(400, 'Bad Request: Organization ID is required for RBAC evaluation'));
       }
 
-      const membership = await prisma.teamMember.findUnique({
-        where: {
-          orgId_userId: {
-            orgId,
-            userId,
-          },
-        },
-      });
+      const membership = await prisma.teamMember.findFirst({ where: { orgId, userId, status: 'active' } });
 
       if (!membership) {
         return next(new ApiError(403, 'Forbidden: You are not a member of this organization'));
@@ -38,6 +32,7 @@ export const requireOrgRole = (allowedRoles) => {
         );
       }
 
+      req.membership = membership;
       next();
     } catch (error) {
       next(error);

@@ -65,6 +65,7 @@ export class RepoScanner {
   ]);
 
   static scanDirectory(dirPath) {
+    if (!dirPath) throw new Error('No folder to scan.');
     const files = [];
     const folderLocMap = {};
     const processedPaths = new Set();
@@ -116,7 +117,8 @@ export class RepoScanner {
           }
 
           try {
-            const stats = fs.statSync(fullPath);
+            // A link is neither a file nor a folder here, so what it points to is never read.
+            const stats = fs.lstatSync(fullPath);
             // Skip large binary/generated files > 1MB
             if (stats.size > 1024 * 1024) continue;
 

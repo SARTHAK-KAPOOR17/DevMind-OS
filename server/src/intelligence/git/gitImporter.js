@@ -2,7 +2,11 @@ import { simpleGit } from 'simple-git';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { gitEnvironment } from '../../bugRisk/gitEnvironment.js';
+import { run as runGit } from '../../bugRisk/liveHistory.js';
 import { logger } from '../../utils/logger.js';
+
+const CLONE_LIMIT = 3 * 60 * 1000;
 
 export class GitImporter {
   static resolvedGit = null;
@@ -91,21 +95,18 @@ export class GitImporter {
     const safePublicUrl = this.sanitizeUrl(cleanPublicUrl);
 
     let lastError = null;
-    let successfulUrlUsed = cleanPublicUrl;
 
     // Define clone attempts
     const attempts = [
-      { name: 'Attempt 1/3 (Public URL)', url: cleanPublicUrl },
-      { name: 'Attempt 2/3 (Public Retry)', url: cleanPublicUrl },
+      { name: 'Attempt 1/3 (Public URL)' },
+      { name: 'Attempt 2/3 (Public Retry)' },
     ];
 
     if (token && token.trim().length > 0) {
-      const cleanToken = token.trim();
-      const authUrl = cleanPublicUrl.includes('@')
-        ? cleanPublicUrl
-        : cleanPublicUrl.replace('https://', `https://x-access-token:${cleanToken}@`);
-      attempts.push({ name: 'Attempt 3/3 (Authenticated Token Fallback)', url: authUrl });
+      attempts.push({ name: 'Attempt 3/3 (Authenticated Token Fallback)', token: token.trim() });
     }
+    // The token is only offered to the server the address names.
+    const base = cleanPublicUrl.startsWith('http') ? new URL(cleanPublicUrl).origin : cleanPublicUrl;
 
     let cloneSuccess = false;
 
@@ -116,13 +117,14 @@ export class GitImporter {
       this.prepareDestination(destinationPath);
 
       try {
-        const gitOptions = {
-          baseDir: path.dirname(destinationPath),
-          binary: gitRes.binaryPath,
-        };
-
-        const git = simpleGit(gitOptions);
-        await git.clone(attempt.url, destinationPath, ['-c', 'core.longpaths=true', '--depth', '50']);
+        // The token goes by the environment, so it is in no argument and no file of the clone. Links in a repository
+        // arrive as small text files, so that none points at a file of this server.
+        await runGit(
+          ['clone', '-c', 'core.longpaths=true', '-c', 'core.symlinks=false', '--depth', '50', '--', cleanPublicUrl, destinationPath],
+          await gitEnvironment(base, attempt.token),
+          CLONE_LIMIT,
+          gitRes.binaryPath
+        );
 
         // Verify clone output directory
         if (!fs.existsSync(destinationPath) || !fs.existsSync(path.join(destinationPath, '.git'))) {
@@ -135,7 +137,6 @@ export class GitImporter {
         }
 
         cloneSuccess = true;
-        successfulUrlUsed = attempt.url;
         logger.info(`[GitImporter] ${attempt.name} SUCCEEDED! Verified repository files in ${destinationPath}`);
         break;
       } catch (err) {

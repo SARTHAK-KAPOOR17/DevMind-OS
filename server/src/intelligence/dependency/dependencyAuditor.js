@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import { plainFileStat } from '../../twin/impact/sourceFiles.js';
 
 export class DependencyAuditor {
-  static auditRepository(targetDir = process.cwd()) {
+  static auditRepository(targetDir) {
     const pkgPath = path.join(targetDir, 'package.json');
     const highImpact = [];
     const positiveFactors = [];
@@ -10,7 +11,7 @@ export class DependencyAuditor {
     let prodDeps = {};
     let devDeps = {};
 
-    if (fs.existsSync(pkgPath)) {
+    if (plainFileStat(targetDir, 'package.json')) {
       try {
         const pkgJson = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
         prodDeps = pkgJson.dependencies || {};

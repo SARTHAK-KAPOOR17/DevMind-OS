@@ -27,7 +27,7 @@ router.use('/projects', projectRoutes);
 router.use('/repositories', repoRoutes);
 router.use('/users', userRoutes);
 router.use('/intelligence', aboutProject, intelligenceRoutes);
-router.use('/reasoning', reasoningRoutes);
+router.use('/reasoning', aboutProject, reasoningRoutes);
 router.use('/agents', agentsRoutes);
 router.use('/enterprise', aboutProject, enterpriseRoutes);
 router.use('/twin', aboutProject, twinRoutes);

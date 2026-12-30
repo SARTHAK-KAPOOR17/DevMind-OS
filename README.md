@@ -172,6 +172,7 @@ What it cannot do: it gives an order, not a prediction for a single file. It fav
 ### Privacy
 
 - The Python service for the bug-risk model gets the source files, without the authors' names or the name of the project. It runs next to the server and keeps nothing.
+- Each account has its own copy of the code it scanned. GitHub tokens are stored encrypted, sign-in tokens only as hashes. Changing `JWT_SECRET` means signing in with GitHub again.
 - For their own projects, people choose whether code may be sent to Google. With "Search only", Ask sends nothing.
 - On Google's free tier, Google may use what it receives to improve its products.
 - The free tier also limits how many passages can be read per minute and per day, so a large project takes a while the first time. Questions work in the meantime.
@@ -238,9 +239,10 @@ npm --prefix server run test:bugrisk
 npm --prefix server run test:ask
 npm --prefix server run test:metrics
 npm --prefix server run test:auth
+npm --prefix server run test:security
 ```
 
-`test:auth` needs `TEST_DATABASE_URL`, the address of an empty database that may be overwritten. `test:ask` uses it too when it is set.
+`test:auth` and `test:security` need `TEST_DATABASE_URL`, the address of an empty database that may be overwritten. `test:ask` uses it too when it is set.
 
 To measure how good the answers on the Ask page are, run `npm --prefix server run eval:ask -- <folder>`. It uses the questions in [`server/eval/questions.js`](server/eval/questions.js); the folder needs a checkout of each project listed there.
 

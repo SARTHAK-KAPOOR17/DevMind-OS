@@ -10,7 +10,7 @@ export class SecurityScanner {
     { name: 'GitHub OAuth Secret', regex: /ghp_[0-9a-zA-Z]{36}/g, severity: 'CRITICAL' },
   ];
 
-  static scan(targetDir = process.cwd()) {
+  static scan(targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
     const vulnerabilities = [];
 

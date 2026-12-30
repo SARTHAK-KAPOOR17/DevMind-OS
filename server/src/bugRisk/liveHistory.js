@@ -36,7 +36,7 @@ let sweeping = null;
 const isName = (part) => typeof part === 'string' && NAME.test(part) && !/^\.+$/.test(part);
 
 /** Runs one job at a time for each key, in the order they were asked for. */
-function inTurn(key, job) {
+export function inTurn(key, job) {
   const run = (queues.get(key) ?? Promise.resolve()).then(job);
   const done = run.catch(() => {}).finally(() => queues.get(key) === done && queues.delete(key));
   queues.set(key, done);
@@ -57,9 +57,9 @@ function stopTree(child) {
 
 const git = (args, { base = GITHUB, token, limit = COMMAND_LIMIT } = {}) => gitPlace(async () => run(args, await gitEnvironment(base, token), limit));
 
-function run(args, env, limit) {
+export function run(args, env, limit, binary = 'git') {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', '-c', 'core.askPass=', ...args], {
+    const child = spawn(binary, ['-c', 'core.fsmonitor=false', '-c', 'credential.helper=', '-c', 'core.askPass=', ...args], {
       env,
       windowsHide: true,
       detached: process.platform !== 'win32',

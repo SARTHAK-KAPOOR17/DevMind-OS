@@ -2,7 +2,7 @@ import fs from 'fs';
 import { RepoScanner } from '../scanner/repoScanner.js';
 
 export class SecurityAuditor {
-  static auditRepository(targetDir = process.cwd()) {
+  static auditRepository(targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
     const findings = [];
     const positiveFactors = [];

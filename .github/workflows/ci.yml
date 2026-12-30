@@ -1,0 +1,131 @@
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 26
+
+jobs:
+  website:
+    name: Website, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  tests:
+    name: Server, ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Ask, Auth, Overview, Intelligence, ChangeImpact, ChangeInput, ChangeConsequence, LiveChangeSimulator]
+    services:
+      database:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: devmind_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/devmind_test
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/devmind_test
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Some tests compare the project with its own history.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npx prisma db push
+      - run: node src/__tests__/run${{ matrix.suite }}Tests.js
+
+  docker:
+    name: Docker, start everything
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write throwaway settings
+        run: |
+          {
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "REFRESH_TOKEN_SECRET=$(openssl rand -hex 32)"
+          } > server/.env
+      - run: docker compose up --build --detach --wait --wait-timeout 180 web
+      - name: Check the website and the API behind it
+        run: |
+          curl --fail --silent --show-error http://localhost:8088/app/ask | grep '<div id="root">'
+          curl --fail --silent --show-error http://localhost:8088/api/v1/overview | grep '"isSample":true'
+          curl --fail --silent --show-error http://localhost:8088/api/v1/ask --json '{"question":"How is a password hashed?","write":false}' | grep 'server/utils/password.ts'
+      - if: failure()
+        run: docker compose logs
+
+  publish:
+    name: Publish ${{ matrix.image }}
+    needs: [website, tests, docker]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { image: web, context: . }
+          - { image: server, context: ./server }
+          - { image: migrate, context: ./server }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: names
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-${{ matrix.image }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.image == 'migrate' && 'migrate' || '' }}
+          push: true
+          tags: ${{ steps.names.outputs.tags }}
+          labels: ${{ steps.names.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max

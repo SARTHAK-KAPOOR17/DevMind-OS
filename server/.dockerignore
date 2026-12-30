@@ -1,0 +1,11 @@
+node_modules
+dist
+scratch
+eval
+src/__tests__
+.env
+.env.*
+*.backup
+*.log
+Dockerfile
+.dockerignore

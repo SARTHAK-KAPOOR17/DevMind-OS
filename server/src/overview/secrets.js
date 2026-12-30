@@ -18,6 +18,20 @@ const PLACEHOLDER = /your|example|change|placeholder|xxxx|\*{3}|dummy|<|\$\{|%s|
 
 const mask = (line, value) => line.replace(value, `${value.slice(0, 3)}${'•'.repeat(8)}`);
 
+/** The same text with every credential masked, for code that is shown or sent elsewhere. Line numbers stay the same. */
+export const maskSecrets = (text) =>
+  text
+    .replace(/-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, (block) => block.replace(/[^\s-]{16,}/g, '••••••••'))
+    .split('\n')
+    .map((line) => {
+      let masked = line;
+      for (const [pattern] of KNOWN_KEYS) masked = masked.replace(new RegExp(pattern.source, 'g'), (value) => `${value.slice(0, 3)}••••••••`);
+      return masked
+        .replace(new RegExp(NAMED_VALUE.source, 'gi'), (match, _name, _quote, value) => (value.includes('•') ? match : match.replace(value, '••••••••')))
+        .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@"'`]+:)[^\s@"'`]+(?=@)/gi, '$1••••••••');
+    })
+    .join('\n');
+
 /** Credentials written into the code. The value itself never leaves the server. */
 export function findSecrets(texts, isTest) {
   const found = [];

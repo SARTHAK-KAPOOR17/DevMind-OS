@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
+  MessageCircleQuestion,
   Network,
   PlusCircle,
   Zap,
@@ -18,6 +19,7 @@ export const DockSidebar = () => {
     { label: 'Overview', path: '/app/overview', icon: LayoutDashboard },
     { label: 'Change Simulator', path: '/app/simulator', icon: Zap },
     { label: 'Architecture', path: '/app/architecture', icon: Network },
+    { label: 'Ask', path: '/app/ask', icon: MessageCircleQuestion },
   ];
 
   return (

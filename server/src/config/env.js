@@ -24,8 +24,10 @@ export const env = {
 
   FRONTEND_URL: process.env.FRONTEND_URL || '',
   CORS_ORIGIN: process.env.CORS_ORIGIN || '',
+  /** How many proxies stand in front of the server. Their word on who the visitor is gets believed, nobody else's. */
+  TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
 
   AI_PROVIDER: process.env.AI_PROVIDER || 'gemini',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
-  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
 };

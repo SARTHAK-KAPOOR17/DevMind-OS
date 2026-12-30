@@ -164,6 +164,19 @@ npm run dev
 ```
 Open `http://localhost:5173`. Without an account, the app shows a built-in sample project. AI answers from Gemini need `GEMINI_API_KEY`, and Google or GitHub sign-in needs the matching OAuth credentials.
 
+### **Run It with Docker**
+
+Only Docker is needed. Create `server/.env` as above (`DATABASE_URL` is not used here), then:
+
+```bash
+docker compose up --build
+```
+Open `http://localhost:8088`. This starts the website (nginx), the server and a PostgreSQL database, and creates the tables. `WEB_PORT` changes the port and `PUBLIC_URL` the address people use, for example `PUBLIC_URL=https://devmind.example.com`. Anything other than `localhost` needs HTTPS, because the sign-in cookies are only sent over a secure connection.
+
+### **CI/CD**
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on `main`: lint and build of the website, every server test suite, and a start of the whole Docker setup with a check of the website and the API. When all of it passes on `main` or on a `v*` tag, the images `web`, `server` and `migrate` are published to the GitHub Container Registry.
+
 ### **Tests**
 ```bash
 npm --prefix server run test:impact

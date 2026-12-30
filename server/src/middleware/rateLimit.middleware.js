@@ -33,3 +33,15 @@ export const authLimiter = rateLimit({
     message: 'Too many authentication attempts, please try again after 15 minutes',
   },
 });
+
+/** Every question can cost a call to the AI model. */
+export const askLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'That was a lot of questions in a short time. Try again in a few minutes.',
+  },
+});

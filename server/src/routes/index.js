@@ -12,6 +12,7 @@ import twinRoutes from './twin.routes.js';
 import githubRoutes from './github.routes.js';
 import historyRoutes from './history.routes.js';
 import overviewRoutes from './overview.routes.js';
+import askRoutes from './ask.routes.js';
 import { optionalAuthenticateJwt } from '../middleware/auth.middleware.js';
 import { withActiveProject } from '../services/activeProject.js';
 
@@ -32,5 +33,6 @@ router.use('/twin', aboutProject, twinRoutes);
 router.use('/github', aboutProject, githubRoutes);
 router.use('/history', optionalAuthenticateJwt, historyRoutes);
 router.use('/overview', aboutProject, overviewRoutes);
+router.use('/ask', aboutProject, askRoutes);
 
 export default router;

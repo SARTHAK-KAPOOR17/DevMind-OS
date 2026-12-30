@@ -35,3 +35,4 @@ scratch_repos
 *.njsproj
 *.sln
 *.sw?
+server/prepared/

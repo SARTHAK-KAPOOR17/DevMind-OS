@@ -1,4 +1,4 @@
-import { GithubIngestionService } from '../services/githubIngestionService.js';
+import { GithubIngestionService, SCAN_RUNNING } from '../services/githubIngestionService.js';
 import { activeProject } from '../services/activeProject.js';
 import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
 import { measureScan } from '../monitoring/metrics.js';
@@ -43,6 +43,10 @@ export class GithubController {
       // Both become part of a folder name on this server.
       if (!repositoryName(owner, repo)) {
         return res.status(400).json({ success: false, message: NOT_A_REPOSITORY });
+      }
+
+      if (GithubIngestionService.isScanning(user.id)) {
+        return res.status(409).json({ success: false, message: SCAN_RUNNING });
       }
 
       // Trigger ingestion pipeline in background

@@ -15,7 +15,8 @@ import { apiLimiter } from './middleware/rateLimit.middleware.js';
 import { ReasoningEngine } from './intelligence/reasoning/reasoningEngine.js';
 import { AgentRouter } from './agents/agentRouter.js';
 import { LiveMonitor } from './enterprise/monitoring/liveMonitor.js';
-import { ImpactAnalyzer, TargetResolutionError } from './twin/impactAnalyzer.js';
+import { TargetResolutionError } from './twin/impactAnalyzer.js';
+import { inCodeProcess } from './codeProcess/client.js';
 import { RiskEngine } from './twin/riskEngine.js';
 import { AIProviderService } from './services/aiProviderService.js';
 import { openProjectOf, projectDirectory } from './services/activeProject.js';
@@ -125,11 +126,11 @@ io.on('connection', (socket) => {
       socket.emit('twin_simulation_start', { stage: 'Building digital twin AST dependency model...', progress: 20 });
       socket.emit('twin_simulation_progress', { stage: 'Resolving requested change against repository evidence...', progress: 45 });
       const targetDir = await projectDirectoryOfSocket(socket);
-      const impact = ImpactAnalyzer.analyzeChangeRequest({
+      const impact = await inCodeProcess('changeRequest', [{
         targetId: data.target,
         changeType: data.action,
         changeDescription: data.description || data.target,
-      }, targetDir);
+      }, targetDir]);
       socket.emit('twin_simulation_progress', { stage: 'Calculating live blast radius and risk...', progress: 75 });
       const risk = RiskEngine.evaluateImpact(impact);
       socket.emit('twin_simulation_complete', {

@@ -1,4 +1,5 @@
 import { getRepositoryGraph } from '../twin/impact/repositoryGraph.js';
+import { listProjectFiles } from '../twin/impact/sourceFiles.js';
 
 /** Building the graph of a larger project would make the visitor wait too long. */
 const MAX_FILES = 1000;
@@ -15,9 +16,9 @@ const PHRASES = { in: 'uses', out: 'is used by' };
 export function connectedPassages(root, chunks, found, limit) {
   let store;
   try {
-    const { graph } = getRepositoryGraph(root);
-    if (graph.files.length > MAX_FILES) return [];
-    store = graph.store;
+    // Counted first, so that no graph is built only to be thrown away.
+    if (listProjectFiles(root).length > MAX_FILES) return [];
+    store = getRepositoryGraph(root).graph.store;
   } catch {
     return [];
   }

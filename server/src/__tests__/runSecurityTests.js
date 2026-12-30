@@ -965,6 +965,8 @@ test('long texts are refused or answered within a second', async () => {
     for (const text of texts) {
       const [route, body] = request(text);
       const label = `${route} ${Object.keys(body)} ${JSON.stringify(text.slice(0, 9))}`;
+      // Simulations are limited per visitor, so each of these comes as another one.
+      user.ip = new Browser().ip;
       const answer = await timed(label, () => user.post(route, body));
       assert.ok([400, 404].includes(answer.status), `${label}: ${answer.status}`);
     }

@@ -10,12 +10,13 @@ const isProduction = env.NODE_ENV === 'production';
 
 /**
  * In production the website and this API can be on different domains, and browsers only send a
- * cookie across domains when it is `SameSite=None; Secure`. Locally `lax` is enough.
+ * cookie across domains when it is `SameSite=None; Secure`. Locally `lax` is enough, and so it is when the website
+ * passes API calls on itself: then COOKIE_SAME_SITE says so.
  */
 const baseOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: isProduction ? 'none' : 'lax',
+  sameSite: env.COOKIE_SAME_SITE,
 };
 
 /** The cookie lives exactly as long as the token inside it. */

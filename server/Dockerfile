@@ -23,8 +23,11 @@ COPY package.json ./
 COPY prisma ./prisma
 COPY src ./src
 # Downloaded repositories and the sample project live here.
-RUN mkdir scratch && chown node:node scratch
+RUN mkdir scratch prepared && chown node:node scratch prepared
 USER node
+# Node keeps the compiled modules, and the sample project is read now, so that a slow server starts and answers sooner.
+ENV NODE_COMPILE_CACHE=/app/prepared/compiled
+RUN node src/services/prepareSample.js
 VOLUME /app/scratch
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \

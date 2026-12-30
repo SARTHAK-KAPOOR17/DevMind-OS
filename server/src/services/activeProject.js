@@ -3,10 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
-import { RepoScanner } from '../intelligence/scanner/repoScanner.js';
-import { SAMPLE_FILES, SAMPLE_NAME, sampleHistory } from '../overview/sampleProject.js';
+import { inCodeProcess } from '../codeProcess/client.js';
 import { logger } from '../utils/logger.js';
-import { buildAnalysis, countSymbols } from './repositoryAnalysis.js';
+import { SAMPLE_DIRECTORY, buildSample, savedSample } from './sampleAnalysis.js';
 import { scanFolder } from './scanFolder.js';
 
 /**
@@ -14,7 +13,6 @@ import { scanFolder } from './scanFolder.js';
  * are not signed in, get the sample.
  */
 
-const SAMPLE_DIRECTORY = path.resolve(process.cwd(), 'scratch', 'sample-project');
 const SELECTION_FILE = path.resolve(process.cwd(), 'scratch', 'open_projects.json');
 /** An analysis can be several MB, so only the most recently used ones stay in memory. */
 const MAX_CACHED = 20;
@@ -23,38 +21,23 @@ const currentRequest = new AsyncLocalStorage();
 const openProjects = new Map();
 let sample;
 
-export function getSampleProject() {
-  if (sample && fs.existsSync(SAMPLE_DIRECTORY)) return sample;
+/** Set, and its files still there. */
+const readySample = () => (sample && fs.existsSync(SAMPLE_DIRECTORY) ? sample : null);
+const keepSample = (analysis) => (sample = { historyId: null, analysis });
+let preparing;
 
-  fs.rmSync(SAMPLE_DIRECTORY, { recursive: true, force: true });
-  for (const [file, text] of Object.entries(SAMPLE_FILES)) {
-    const target = path.join(SAMPLE_DIRECTORY, file);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, text, 'utf-8');
-  }
-  const history = sampleHistory();
-  const scanResult = RepoScanner.scanDirectory(SAMPLE_DIRECTORY);
-  const analysis = buildAnalysis({
-    repositoryId: SAMPLE_NAME,
-    cleanOwner: 'sample',
-    cleanRepo: SAMPLE_NAME,
-    fullName: SAMPLE_NAME,
-    canonicalCloneUrl: '',
-    scratchDir: SAMPLE_DIRECTORY,
-    scanResult,
-    counts: countSymbols(scanResult.files),
-    gitMeta: {
-      defaultBranch: 'main',
-      totalCommits: history.commits.length,
-      latestCommitHash: history.commits[0].hash,
-      latestCommitMessage: history.commits[0].message,
-      recentCommits: history.commits,
-    },
-    github: { commitsData: [], contribsData: [], languagesData: {}, branchesData: [] },
-    sampleHistory: history,
-  });
-  sample = { historyId: null, analysis };
-  return sample;
+/** Builds the sample here when it is not ready yet. Requests prepare it in the code process instead. */
+export const getSampleProject = () => readySample() ?? keepSample(buildSample(SAMPLE_DIRECTORY));
+
+/** The sample, built once however many ask for it at the same time. */
+async function preparedSample() {
+  if (readySample()) return sample;
+  const saved = preparing ? null : savedSample(SAMPLE_DIRECTORY);
+  if (saved) return keepSample(saved);
+  preparing ??= inCodeProcess('sample', [SAMPLE_DIRECTORY])
+    .then(keepSample)
+    .finally(() => (preparing = undefined));
+  return preparing;
 }
 
 /** userId -> id of the project opened last. Without it, the project scanned last is opened. */
@@ -92,7 +75,7 @@ export function forgetOpenProject(userId, historyId) {
 }
 
 export async function openProjectOf(userId) {
-  if (!userId) return getSampleProject();
+  if (!userId) return preparedSample();
 
   const cached = openProjects.get(userId);
   if (cached) {
@@ -103,7 +86,7 @@ export async function openProjectOf(userId) {
   const row =
     (selected && (await prisma.repositoryHistory.findFirst({ where: { id: selected, userId } }))) ||
     (await prisma.repositoryHistory.findFirst({ where: { userId }, orderBy: { scannedAt: 'desc' } }));
-  if (!row) return getSampleProject();
+  if (!row) return preparedSample();
 
   const project = { historyId: row.id, userId, analysis: row.analysisData };
   cache(userId, project);

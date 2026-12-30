@@ -11,6 +11,7 @@
     "test:impact": "node src/__tests__/runChangeImpactTests.js && node src/__tests__/runChangeInputTests.js && node src/__tests__/runChangeConsequenceTests.js && node src/__tests__/runLiveChangeSimulatorTests.js",
     "test:auth": "node src/__tests__/runAuthTests.js",
     "test:security": "node src/__tests__/runSecurityTests.js",
+    "test:capacity": "node src/__tests__/runCapacityTests.js",
     "test:overview": "node src/__tests__/runOverviewTests.js",
     "test:ask": "node src/__tests__/runAskTests.js",
     "test:metrics": "node src/__tests__/runMetricsTests.js",

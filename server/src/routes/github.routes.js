@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { GithubController } from '../controllers/github.controller.js';
 import { authenticateJwt } from '../middleware/auth.middleware.js';
+import { scanLimiter } from '../middleware/rateLimit.middleware.js';
 
 const router = Router();
 
@@ -11,7 +12,7 @@ router.get('/active-repo', GithubController.getActiveRepository);
 router.get('/debug-state', GithubController.getDebugState);
 
 // POST /api/v1/github/select-repo — Select a repository and run full AST ingestion pipeline
-router.post('/select-repo', authenticateJwt, GithubController.selectRepository);
+router.post('/select-repo', authenticateJwt, scanLimiter, GithubController.selectRepository);
 
 // GET /api/v1/github/repos — List user GitHub repositories
 router.get('/repos', GithubController.listUserRepos);

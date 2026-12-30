@@ -1,6 +1,10 @@
+import { randomBytes } from 'crypto';
 import { prisma } from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { OrgRole } from '@prisma/client';
+
+/** The condition for an organization that this account may see. */
+export const seenBy = (userId) => ({ members: { some: { userId, status: 'active' } } });
 
 export class OrgService {
   static async createOrg(userId, data) {
@@ -32,9 +36,9 @@ export class OrgService {
     return org;
   }
 
-  static async getOrgById(orgId) {
-    const org = await prisma.organization.findUnique({
-      where: { id: orgId },
+  static async getOrgById(orgId, userId) {
+    const org = await prisma.organization.findFirst({
+      where: { id: orgId, ...seenBy(userId) },
       include: {
         members: { include: { user: { select: { id: true, name: true, email: true } } } },
         projects: true,
@@ -51,7 +55,7 @@ export class OrgService {
 
   static async listUserOrgs(userId) {
     const memberships = await prisma.teamMember.findMany({
-      where: { userId },
+      where: { userId, status: 'active' },
       include: { organization: true },
     });
 
@@ -62,7 +66,7 @@ export class OrgService {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 3);
 
-    const token = `inv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const token = `inv_${randomBytes(32).toString('base64url')}`;
 
     const invitation = await prisma.invitation.create({
       data: {

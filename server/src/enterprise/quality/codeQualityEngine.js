@@ -2,7 +2,7 @@ import { RepoScanner } from '../../intelligence/scanner/repoScanner.js';
 import { AstParser } from '../../intelligence/ast/astParser.js';
 
 export class CodeQualityEngine {
-  static analyze(targetDir = process.cwd()) {
+  static analyze(targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
     const issues = [];
     let debtHours = 0;

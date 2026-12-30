@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { normalizeNewlines } from './lineDiff.js';
-import { TS_EXTENSIONS, toPosix } from './sourceFiles.js';
+import { TS_EXTENSIONS, isSecretFile, isSecretPath, resolveInside, toPosix } from './sourceFiles.js';
 
 /**
  * Wraps a TypeScript program over the repository. The type checker is what makes the dependency graph real:
@@ -62,9 +62,34 @@ export function useId(): string; export const useTransition: any; export const u
 declare const React: typeof import('react'); export default React;
 `;
 
+/** Shared by all projects, so it only holds TypeScript's own library files and the stub, never a file of a project. */
 const parsedLibraryFiles = new Map();
 const caseInsensitive = !ts.sys.useCaseSensitiveFileNames;
 const keyOf = (absolute) => (caseInsensitive ? toPosix(absolute).toLowerCase() : toPosix(absolute));
+const libraryDirectory = toPosix(path.dirname(ts.getDefaultLibFilePath(COMPILER_OPTIONS)));
+
+function isLibraryFile(fileName) {
+  const absolute = path.resolve(fileName);
+  return keyOf(path.dirname(absolute)) === keyOf(libraryDirectory) && /^lib(\.[\w-]+)*\.d\.ts$/i.test(path.basename(absolute));
+}
+
+/**
+ * Says what the compiler may look at: the project without its secrets, and TypeScript's library. An import, a tsconfig
+ * path or a reference directive can name any path of this disk, such as the files of another account.
+ */
+function accessOf(root) {
+  const answers = new Map();
+  return (name) => {
+    const absolute = path.resolve(name);
+    const key = keyOf(absolute);
+    if (!answers.has(key)) {
+      const isShared = key === keyOf(libraryDirectory) || isLibraryFile(absolute);
+      const isOwn = key === keyOf(path.resolve(root)) || (resolveInside(root, absolute) !== null && !isSecretPath(absolute));
+      answers.set(key, isShared || isOwn);
+    }
+    return answers.get(key);
+  };
+}
 
 export function createTsProject(
   root,
@@ -80,6 +105,10 @@ export function createTsProject(
     if (text === null) known.delete(relative);
     else known.add(relative);
   }
+  for (const relative of known) if (isSecretFile(relative)) known.delete(relative);
+  const mayRead = accessOf(root);
+  const readDisk = (fileName) => (mayRead(fileName) ? ts.sys.readFile(fileName) : undefined);
+  const realRootPosix = toPosix(ts.sys.realpath(rootPosix)).replace(/\/$/, '');
   const files = Array.from(known).filter((file) => TS_EXTENSIONS.test(file)).sort();
   for (const relative of known) relativeOfKey.set(keyOf(absoluteOf(relative)), relative);
 
@@ -100,14 +129,14 @@ export function createTsProject(
       const relative = relativeOfKey.get(key);
       if (key === keyOf(stubPath)) {
         result = cachedLibraryFile(fileName, languageVersionOrOptions, () => REACT_STUB);
-      } else if (relative === undefined) {
-        result = cachedLibraryFile(fileName, languageVersionOrOptions, () => ts.sys.readFile(fileName));
+      } else if (relative === undefined && isLibraryFile(fileName)) {
+        result = cachedLibraryFile(fileName, languageVersionOrOptions, () => readDisk(fileName));
       } else {
-        const raw = overlayText(fileName) ?? ts.sys.readFile(fileName);
+        const raw = relative === undefined ? readDisk(fileName) : (overlayText(fileName) ?? readDisk(fileName));
         if (raw !== undefined && raw !== null) {
-          const text = normalizeNewlines(raw);
+          const text = relative === undefined ? raw : normalizeNewlines(raw);
           // Reusing unchanged SourceFile objects is what makes rebuilding after an edit incremental.
-          const old = previous?.sourceFile(relative);
+          const old = relative === undefined ? undefined : previous?.sourceFile(relative);
           result = old && old.text === text ? old : ts.createSourceFile(fileName, text, languageVersionOrOptions, true);
         }
       }
@@ -123,16 +152,22 @@ export function createTsProject(
     fileExists(fileName) {
       const text = overlayText(fileName);
       if (text !== undefined) return text !== null;
-      return keyOf(fileName) === keyOf(stubPath) || ts.sys.fileExists(fileName);
+      return keyOf(fileName) === keyOf(stubPath) || (mayRead(fileName) && ts.sys.fileExists(fileName));
     },
     readFile(fileName) {
       const text = overlayText(fileName);
       if (text !== undefined) return text ?? undefined;
-      return ts.sys.readFile(fileName);
+      return readDisk(fileName);
     },
-    directoryExists: (directory) => ts.sys.directoryExists(directory),
-    getDirectories: (directory) => ts.sys.getDirectories(directory),
-    realpath: ts.sys.realpath,
+    directoryExists: (directory) => mayRead(directory) && ts.sys.directoryExists(directory),
+    getDirectories: (directory) =>
+      mayRead(directory) ? ts.sys.getDirectories(directory).filter((name) => mayRead(path.join(directory, name))) : [],
+    realpath(fileName) {
+      if (!mayRead(fileName)) return fileName;
+      const real = toPosix(ts.sys.realpath(fileName));
+      // The project may be reached through a link; its files keep the names under which they are known.
+      return real.startsWith(`${realRootPosix}/`) ? rootPosix + real.slice(realRootPosix.length) : real;
+    },
   };
 
   const aliases = new AliasResolver(rootPosix, Array.from(known), host);
@@ -182,7 +217,13 @@ export function createTsProject(
       if (resolveModule(specifier, absoluteOf(fromRelative))) return false;
       // Stylesheets, images and other assets exist but are not modules.
       const asset = specifier.startsWith('.') && path.resolve(path.dirname(absoluteOf(fromRelative)), specifier.replace(/\?.*$/, ''));
-      return !(asset && fs.existsSync(asset) && fs.statSync(asset).isFile());
+      return !(asset && resolveInside(root, asset) && fs.existsSync(asset) && fs.statSync(asset).isFile());
+    },
+    /** For texts of the compiler that are shown: they name files by their full path on this server. */
+    withoutServerPaths(text) {
+      let result = text;
+      for (const folder of new Set([rootPosix, realRootPosix])) result = result.split(`${folder}/`).join('').split(folder).join('.');
+      return result.split(`${libraryDirectory}/`).join('typescript/');
     },
   };
 }

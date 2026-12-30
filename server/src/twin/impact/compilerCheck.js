@@ -8,6 +8,9 @@ import { runsLater } from './tsGraph.js';
 /** Style-level findings, and complaints about type packages that are not installed: neither says whether the code works. */
 const IGNORED_CODES = new Set([6133, 6192, 6196, 6198, 7005, 7006, 7016, 7031, 7034, 2580, 2581, 2582, 2591, 2592, 2593, 80001]);
 
+/** "File not found" for a reference directive names the full path it looked at, which can be any folder of the server. */
+const PATH_CODES = new Set([6053, 6054, 6231]);
+
 /** Reported by the checker, but every JavaScript engine rejects the whole file for them. */
 const REJECTED_CODES = new Set([1013, 1100, 1102, 1104, 1105, 1108, 1113, 1155, 1163, 1308, 2451, 2528]);
 const UNDEFINED_NAME_CODES = new Set([2304, 2448, 2552, 18004]);
@@ -67,11 +70,11 @@ function diagnosticsOf(graph, file) {
   if (!source) return [];
   return graph.project.program
     .getSemanticDiagnostics(source)
-    .filter((item) => item.category === ts.DiagnosticCategory.Error && item.start !== undefined && !IGNORED_CODES.has(item.code))
+    .filter((item) => item.category === ts.DiagnosticCategory.Error && item.start !== undefined && !IGNORED_CODES.has(item.code) && !PATH_CODES.has(item.code))
     .map((item) => {
       const line = source.getLineAndCharacterOfPosition(item.start).line + 1;
       const snippet = graph.store.snippet(file, line);
-      const message = ts.flattenDiagnosticMessageText(item.messageText, ' ').slice(0, 300);
+      const message = graph.project.withoutServerPaths(ts.flattenDiagnosticMessageText(item.messageText, ' ')).slice(0, 300);
       return { key: `${item.code}|${message}|${snippet}`, finding: { file, line, code: `TS${item.code}`, message, snippet }, item };
     });
 }
@@ -86,7 +89,7 @@ function loadFailureOf(
 ) {
   const source = after.project.sourceFile(file);
   const node = nodeAt(source, item.start);
-  if (REJECTED_CODES.has(item.code)) return { kind: 'syntax', cause: ts.flattenDiagnosticMessageText(item.messageText, ' ') };
+  if (REJECTED_CODES.has(item.code)) return { kind: 'syntax', cause: after.project.withoutServerPaths(ts.flattenDiagnosticMessageText(item.messageText, ' ')) };
   if (DUPLICATE_CODES.has(item.code)) {
     // Two functions of the same name are only an error in modules, and two types never exist at runtime.
     const rejected = item.code === 2393 ? ts.isExternalModule(source) && isTopLevel(node) : isValueDeclaration(node.parent);

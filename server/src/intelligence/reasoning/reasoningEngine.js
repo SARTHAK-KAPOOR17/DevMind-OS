@@ -4,9 +4,10 @@ import { RepoScanner } from '../scanner/repoScanner.js';
 import { AstParser } from '../ast/astParser.js';
 
 export class ReasoningEngine {
-  static answerQuestion(question, targetDir = process.cwd()) {
+  static answerQuestion(question, targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
-    const astResults = scan.files.slice(0, 40).map((f) => AstParser.parseFile(f.absolutePath));
+    // Named as inside the project: the folder on the server stays on the server.
+    const astResults = scan.files.slice(0, 40).map((f) => ({ ...AstParser.parseFile(f.absolutePath), filePath: f.relativePath }));
     const chunks = EmbeddingService.chunkAndEmbed(scan.files, astResults);
     const searchMatches = SemanticSearch.search(question, chunks, 5);
 

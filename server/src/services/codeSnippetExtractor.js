@@ -18,7 +18,7 @@ export class CodeSnippetExtractor {
   /**
    * Safely extract code snippets from target file path while redacting secrets
    */
-  static extractSnippet(filePath, targetDir = process.cwd(), maxLines = 40) {
+  static extractSnippet(filePath, targetDir, maxLines = 40) {
     try {
       // Security Check: Block reading secrets or forbidden files
       const normalizedPath = filePath.toLowerCase();

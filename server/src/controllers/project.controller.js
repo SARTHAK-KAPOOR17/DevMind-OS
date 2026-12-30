@@ -16,7 +16,7 @@ export class ProjectController {
 
   static async getProjectById(req, res, next) {
     try {
-      const project = await ProjectService.getProjectById(req.params.projectId);
+      const project = await ProjectService.getProjectById(req.params.projectId, req.user.id);
       res.status(200).json({
         success: true,
         data: project,
@@ -28,7 +28,7 @@ export class ProjectController {
 
   static async listProjectsByOrg(req, res, next) {
     try {
-      const projects = await ProjectService.listProjectsByOrg(req.params.orgId);
+      const projects = await ProjectService.listProjectsByOrg(req.params.orgId, req.user.id);
       res.status(200).json({
         success: true,
         data: projects,

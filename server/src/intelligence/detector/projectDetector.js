@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { plainFileStat } from '../../twin/impact/sourceFiles.js';
 
 export class ProjectDetector {
   static detect(dirPath, files) {
@@ -56,7 +57,7 @@ export class ProjectDetector {
 
     // Framework detection via manifest inspection
     const packageJsonPath = path.join(dirPath, 'package.json');
-    if (fs.existsSync(packageJsonPath)) {
+    if (plainFileStat(dirPath, 'package.json')) {
       try {
         const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
         const deps = { ...pkg.dependencies, ...pkg.devDependencies };
@@ -74,8 +75,9 @@ export class ProjectDetector {
 
     // Python Framework detection
     if (filePaths.has('manage.py')) frameworksSet.add('Django');
-    if (filePaths.has('app.py') || filePaths.has('main.py')) {
-      const mainPyContent = fs.readFileSync(path.join(dirPath, filePaths.has('app.py') ? 'app.py' : 'main.py'), 'utf8');
+    const mainPy = ['app.py', 'main.py'].find((name) => plainFileStat(dirPath, name));
+    if (mainPy) {
+      const mainPyContent = fs.readFileSync(path.join(dirPath, mainPy), 'utf8');
       if (mainPyContent.includes('Flask')) frameworksSet.add('Flask');
       if (mainPyContent.includes('FastAPI')) frameworksSet.add('FastAPI');
     }

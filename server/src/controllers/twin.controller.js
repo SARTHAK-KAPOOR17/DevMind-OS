@@ -1,21 +1,45 @@
 import fs from 'fs';
 import path from 'path';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { TwinGraphGenerator } from '../twin/twinGraph.js';
 import { ImpactAnalyzer, TargetResolutionError } from '../twin/impactAnalyzer.js';
 import { RiskEngine } from '../twin/riskEngine.js';
 import { ChangeInputError, readGitChanges } from '../twin/impact/changeImpact.js';
 import { isAnalyzable } from '../twin/impact/repositoryGraph.js';
-import { git, isBinary, isGitRoot, isSecretFile, readText, listProjectFiles, resolveInside, toPosix } from '../twin/impact/sourceFiles.js';
+import { MAX_PATH_LENGTH, git, isBinary, isGitRoot, isSecretPath, readText, listProjectFiles, resolveInside, toPosix } from '../twin/impact/sourceFiles.js';
 import { AIProviderService } from '../services/aiProviderService.js';
 import { activeProject, activeProjectDirectory } from '../services/activeProject.js';
 import { prisma } from '../config/database.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 function getActiveRepositoryDir() {
   return { activeRepo: activeProject().analysis, scratchDir: activeProjectDirectory() };
+}
+
+/** The longest each text of a request may be. Files over 1 MB are not analysed anyway. */
+const TEXT_LIMITS = {
+  filePath: MAX_PATH_LENGTH, fileName: MAX_PATH_LENGTH, targetId: MAX_PATH_LENGTH, symbol: 500, changeDescription: 5000,
+  changeType: 100, lineText: 20_000, base: 200, source: 20, modifiedSource: 1024 * 1024,
+};
+
+/** What is wrong with the texts of the body, or null. */
+function textProblem(body) {
+  for (const [name, limit] of Object.entries(TEXT_LIMITS)) {
+    const value = body[name];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'string') return `${name} has to be a text`;
+    if (value.length > limit) return `${name} may have at most ${limit} characters`;
+  }
+  return null;
+}
+
+/** The start of the target's file, for the AI. A target can be a package name, so it is checked like any path. */
+function snippetOf(root, target, length) {
+  const file = resolveInside(root, target);
+  if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile() || isSecretPath(file)) return '';
+  return fs.readFileSync(file, 'utf-8').substring(0, length);
 }
 
 /** Reads the change from the request: edited source, working-tree changes, or null for a textual description. */
@@ -102,6 +126,8 @@ export class TwinController {
    */
   static async simulateChange(req, res, next) {
     try {
+      const problem = textProblem(req.body);
+      if (problem) return res.status(400).json({ success: false, code: 'INVALID_CHANGE', message: problem });
       const { targetId, fileName, symbol, changeDescription, changeType } = req.body;
       const { activeRepo, scratchDir } = getActiveRepositoryDir();
       let fileChanges;
@@ -115,22 +141,6 @@ export class TwinController {
         return res.status(400).json({ success: false, message: 'Provide an edited source, git changes, or a description of the change' });
       }
 
-      const io = req.app.get('io');
-      const emitProgress = (stageNumber, stageName) => {
-        if (io) {
-          io.emit('twin_simulation_progress', {
-            stageNumber,
-            stageName,
-            percentage: Math.floor((stageNumber / 8) * 100),
-          });
-        }
-      };
-
-      // Stage 1: Reading change target
-      emitProgress(1, `Resolving change request against live repository`);
-
-      // Stage 2 & 3: Traversing AST & Building dependency graph
-      emitProgress(2, `Traversing AST & Codebase Digital Twin...`);
       let impact;
       try {
         impact = fileChanges
@@ -138,7 +148,6 @@ export class TwinController {
           : ImpactAnalyzer.analyzeChangeRequest({ targetId, fileName, symbol, changeDescription, changeType }, scratchDir);
       } catch (err) {
         if (err instanceof TargetResolutionError) {
-          emitProgress(8, `Target not resolved`);
           return res.status(422).json({
             success: false,
             code: err.failure.code,
@@ -149,22 +158,12 @@ export class TwinController {
         throw err;
       }
 
-      // Stage 4 & 5: Calculating blast radius & architecture impact
-      emitProgress(4, `Calculating direct & indirect Blast Radius...`);
       const risk = RiskEngine.evaluateImpact(impact);
 
-      // Stage 6: Running Gemini AI review
-      emitProgress(6, `Executing Senior Architect AI Review...`);
-      let targetSnippet = '';
-      const fullPath = path.isAbsolute(impact.target.path) ? impact.target.path : path.join(scratchDir, impact.target.path);
-      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
-        targetSnippet = fs.readFileSync(fullPath, 'utf-8').substring(0, 1000);
-      }
+      const targetSnippet = snippetOf(scratchDir, impact.target.path, 1000);
 
       const aiReview = await AIProviderService.reviewCodebaseChange(impact, risk, targetSnippet);
 
-      // Stage 7: Persisting to Database
-      emitProgress(7, `Persisting Change Simulation to PostgreSQL Database...`);
       let dbRecord = null;
       try {
         // Kept only for signed-in people. There is nobody to keep it for otherwise.
@@ -194,9 +193,6 @@ export class TwinController {
         console.warn(`[TwinController] DB persistence warning: ${err.message}`);
       }
 
-      // Stage 8: Analysis complete
-      emitProgress(8, `Analysis Complete`);
-
       return res.status(200).json({
         success: true,
         data: {
@@ -217,6 +213,8 @@ export class TwinController {
    */
   static async generateFix(req, res, next) {
     try {
+      const problem = textProblem(req.body);
+      if (problem) return res.status(400).json({ success: false, message: problem });
       const { targetId, symbol, fileName, changeDescription, changeType, findings } = req.body;
       if (!targetId && !symbol && !changeDescription) {
         return res.status(400).json({ success: false, message: 'Missing targetId, symbol, or changeDescription' });
@@ -238,11 +236,7 @@ export class TwinController {
         }
         throw err;
       }
-      let targetSnippet = '';
-      const fullPath = path.isAbsolute(impact.target.path) ? impact.target.path : path.join(scratchDir, impact.target.path);
-      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
-        targetSnippet = fs.readFileSync(fullPath, 'utf-8').substring(0, 1200);
-      }
+      const targetSnippet = snippetOf(scratchDir, impact.target.path, 1200);
 
       const fixResult = await AIProviderService.generateCodeFix(impact, findings || [], targetSnippet);
       return res.status(200).json({
@@ -261,7 +255,7 @@ export class TwinController {
   static async applyFix(req, res, next) {
     try {
       const { targetPath, fixedCode, patchDescription } = req.body;
-      if (!targetPath || !fixedCode) {
+      if (typeof targetPath !== 'string' || typeof fixedCode !== 'string' || !targetPath || !fixedCode) {
         return res.status(400).json({ success: false, message: 'Missing targetPath or fixedCode in request body' });
       }
 
@@ -275,13 +269,16 @@ export class TwinController {
         return res.status(400).json({ success: false, message: 'targetPath must be inside the repository' });
       }
 
-      const branchName = `devmind/ai-fix/${Date.now().toString().slice(-6)}`;
-
-      // Execute git branch creation on scratch directory
-      try {
-        await execAsync(`git checkout -b ${branchName}`, { cwd: scratchDir });
-      } catch {
-        // If git branch creation fails, continue file writing safely
+      // A project that was downloaded as an archive has no Git: the file is then changed without a branch.
+      let branchName = null;
+      if (isGitRoot(scratchDir)) {
+        const name = `devmind/ai-fix/${Date.now().toString().slice(-6)}`;
+        try {
+          await execFileAsync('git', ['-C', scratchDir, '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', 'checkout', '-b', name], { windowsHide: true });
+          branchName = name;
+        } catch {
+          // The file is still changed; the answer says that there is no branch.
+        }
       }
 
       const dir = path.dirname(fullPath);
@@ -291,7 +288,9 @@ export class TwinController {
 
       return res.status(200).json({
         success: true,
-        message: `Patch safely applied to isolated Git branch '${branchName}'. Main/master branch was untouched.`,
+        message: branchName
+          ? `Patch safely applied to isolated Git branch '${branchName}'. Main/master branch was untouched.`
+          : 'Patch applied to the file. No Git branch was created.',
         data: {
           branchName,
           targetPath,
@@ -310,7 +309,7 @@ export class TwinController {
   static async getFileContent(req, res, next) {
     try {
       const filePath = req.query.filePath;
-      if (!filePath) {
+      if (typeof filePath !== 'string' || !filePath) {
         return res.status(400).json({ success: false, message: 'Missing filePath query parameter' });
       }
 
@@ -334,7 +333,7 @@ export class TwinController {
         }
       }
 
-      if (fullPath && fs.existsSync(fullPath) && fs.statSync(fullPath).isFile() && !isSecretFile(fullPath)) {
+      if (fullPath && fs.existsSync(fullPath) && fs.statSync(fullPath).isFile() && !isSecretPath(fullPath)) {
         const raw = fs.readFileSync(fullPath);
         const binary = isBinary(raw);
         const content = binary ? '' : raw.toString('utf-8');
@@ -342,7 +341,6 @@ export class TwinController {
           success: true,
           data: {
             filePath,
-            fullPath,
             content,
             binary,
             linesCount: content.split('\n').length,

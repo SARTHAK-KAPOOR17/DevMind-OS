@@ -19,7 +19,9 @@ export class AgentRouter {
     new DocumentationAgent(),
   ];
 
+  /** The latest prompts of all accounts, each with the account it belongs to. */
   static conversationHistory = [];
+  static MAX_HISTORY = 200;
 
   static listAgents() {
     return this.agents.map((a) => ({
@@ -30,11 +32,13 @@ export class AgentRouter {
     }));
   }
 
-  static getHistory() {
-    return this.conversationHistory;
+  static getHistory(userId) {
+    if (!userId) return [];
+    return this.conversationHistory.filter((entry) => entry.userId === userId).map(({ userId: _owner, ...entry }) => entry);
   }
 
-  static async dispatch(prompt, context) {
+  /** `userId` is whose history the prompt joins; without one it is not kept. */
+  static async dispatch(prompt, context, userId) {
     const pLower = prompt.toLowerCase();
 
     // Find best matching agent based on keywords
@@ -66,12 +70,16 @@ export class AgentRouter {
       multiAgentSummary = `Multi-Agent Consensus: Coordinated with ${otherNames.join(', ')} for comprehensive cross-layer audit.`;
     }
 
-    this.conversationHistory.push({
-      id: `conv_${Date.now()}`,
-      prompt,
-      agentName: bestAgent.name,
-      timestamp: new Date().toISOString(),
-    });
+    if (userId) {
+      this.conversationHistory.push({
+        id: `conv_${Date.now()}`,
+        userId,
+        prompt,
+        agentName: bestAgent.name,
+        timestamp: new Date().toISOString(),
+      });
+      this.conversationHistory.splice(0, this.conversationHistory.length - this.MAX_HISTORY);
+    }
 
     return {
       primaryAgent: bestAgent.name,

@@ -39,6 +39,7 @@ process.chdir(workingDirectory);
 const { env } = await import('../config/env.js');
 const { prisma } = await import('../config/database.js');
 const { configurePassport } = await import('../config/passport.js');
+const { openToken } = await import('../utils/secrets.js');
 const { errorHandler } = await import('../middleware/error.middleware.js');
 const { default: authRoutes } = await import('../routes/auth.routes.js');
 const { default: apiRoutes } = await import('../routes/index.js');
@@ -196,6 +197,29 @@ const tests = [
     assert.ok(!browser.signedIn);
     assert.strictEqual(await stolen.me(), null);
   }],
+  ['a token that is not a text is no token: nobody else is signed out', async () => {
+    const victim = new Browser();
+    await victim.request('POST', '/auth/register', ada);
+    const json = 'j:' + encodeURIComponent('{"not":""}');
+    for (const refreshToken of [{ not: '' }, { contains: '' }, [''], 7, true]) {
+      const attacker = new Browser();
+      for (const path of ['/auth/logout', '/auth/refresh']) await attacker.request('POST', path, { refreshToken });
+    }
+    for (const value of [json, encodeURIComponent('j:{"not":""}')]) {
+      const attacker = new Browser();
+      attacker.cookies.set('refresh_token', value);
+      attacker.cookies.set('devmind_token', value);
+      for (const [method, path] of [['POST', '/auth/refresh'], ['GET', '/auth/me'], ['POST', '/auth/logout']]) {
+        attacker.cookies.set('refresh_token', value);
+        const result = await attacker.request(method, path);
+        assert.ok(result.status === 401 || result.status === 200, String(result.status));
+        assert.ok(!result.json.data);
+      }
+    }
+    assert.strictEqual(await prisma.session.count({ where: { isRevoked: true } }), 0);
+    victim.cookies.delete('devmind_token');
+    assert.strictEqual((await victim.me()).email, 'ada@example.test');
+  }],
   ['an expired access token is renewed from the refresh token', async () => {
     const browser = new Browser();
     await browser.request('POST', '/auth/register', ada);
@@ -235,7 +259,9 @@ const tests = [
     const me = await browser.me();
     assert.deepStrictEqual([me.email, me.name, me.githubConnected], ['ada@example.test', 'adab', true]);
     assert.ok(!JSON.stringify(me).includes('provider-token'));
-    assert.strictEqual((await prisma.user.findFirstOrThrow()).githubToken, 'provider-token');
+    const { githubToken } = await prisma.user.findFirstOrThrow();
+    assert.match(githubToken, /^enc:v1:/);
+    assert.strictEqual(openToken(githubToken), 'provider-token');
   }],
   ['Google and GitHub with the same verified email are one account', async () => {
     google('g1', 'ada@example.test');
@@ -327,8 +353,10 @@ const tests = [
     };
     assert.deepStrictEqual([await opened(owner), await opened(other), await opened(nobody)], ['bookshop', 'bookshop', 'bookshop']);
 
+    const { id: ownerId } = await prisma.user.findUniqueOrThrow({ where: { email: 'ada@example.test' } });
+    const filesOf = (name) => path.join(workingDirectory, 'scratch', 'repos', ownerId, 'ada', name);
     const add = async (name, scannedAt) => {
-      const directory = path.join(workingDirectory, 'scratch', 'repos', `ada_${name}`);
+      const directory = filesOf(name);
       fs.mkdirSync(directory, { recursive: true });
       fs.writeFileSync(path.join(directory, 'main.js'), `function ${name}() {}\n${name}();\n`);
       const analysisData = { name, owner: 'ada', fullName: `ada/${name}`, cloneUrl: `https://github.com/ada/${name}.git`, defaultBranch: 'main', scannedAt, scratchDir: directory };
@@ -364,7 +392,7 @@ const tests = [
 
     // Files that are gone are said to be gone; no other project is shown in their place.
     await owner.request('POST', `/history/select/${second}`);
-    fs.rmSync(path.join(workingDirectory, 'scratch', 'repos', 'ada_second'), { recursive: true });
+    fs.rmSync(filesOf('second'), { recursive: true });
     assert.strictEqual((await owner.request('GET', '/twin/files')).status, 409);
     assert.strictEqual((await owner.request('GET', '/overview')).status, 200, 'the stored report still works');
 

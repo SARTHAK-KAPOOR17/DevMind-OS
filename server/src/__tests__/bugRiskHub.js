@@ -8,6 +8,7 @@ import { pathToFileURL } from 'url';
 /** No database, no real key and no GitHub. */
 Object.assign(process.env, { NODE_ENV: 'test', GEMINI_API_KEY: 'test-key', DATABASE_URL: '', JWT_SECRET: 'test-secret' });
 const { logger } = await import('../utils/logger.js');
+const { scanFolder } = await import('../services/scanFolder.js');
 
 export const logged = [];
 for (const level of ['info', 'warn', 'error']) logger[level] = (message) => logged.push(String(message));
@@ -28,6 +29,8 @@ export const test = async (name, run) => {
 export const DAY = 24 * 60 * 60 * 1000;
 export const NOW = Date.now();
 export const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'bugrisk-live-'));
+// The server keeps the files of a scan below the current folder.
+process.chdir(temporary);
 export const hub = path.join(temporary, 'hub');
 export const folder = path.join(temporary, 'histories');
 export const base = pathToFileURL(hub).href;
@@ -72,9 +75,18 @@ export function writeFiles(root, files) {
   return root;
 }
 
-export const project = (name, scratchDir, more = {}) => ({
-  analysis: { owner: 'me', name, fullName: `me/${name}`, cloneUrl: `https://github.com/me/${name}.git`, scratchDir, scannedAt: new Date(NOW - 130 * DAY).toISOString(), ...more },
-});
+/** A scanned project of one account, whose folder leads to `files`. */
+export function project(name, files, more = {}) {
+  const link = scanFolder('tester', 'me', name);
+  if (!fs.lstatSync(link, { throwIfNoEntry: false })) {
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(files, link, 'junction');
+  }
+  return {
+    userId: 'tester',
+    analysis: { owner: 'me', name, fullName: `me/${name}`, cloneUrl: `https://github.com/me/${name}.git`, scannedAt: new Date(NOW - 130 * DAY).toISOString(), ...more },
+  };
+}
 
 /** Asks until the check behind the answer has ended. */
 export async function settled(bugRiskOf, asked, token, options) {
@@ -87,6 +99,7 @@ export async function settled(bugRiskOf, asked, token, options) {
 }
 
 export async function finish() {
+  process.chdir(os.tmpdir());
   fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   console.log(`\n${passed} passed, ${failed.length} failed`);
   process.exit(failed.length ? 1 : 0);

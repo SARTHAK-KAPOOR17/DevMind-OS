@@ -4,7 +4,7 @@ import { DependencyAnalyzer } from '../detector/dependencyAnalyzer.js';
 import { ArchClassifier } from '../architecture/archClassifier.js';
 
 export class RepoSummarizer {
-  static summarize(targetDir = process.cwd()) {
+  static summarize(targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
     const detection = ProjectDetector.detect(targetDir, scan.files);
     const deps = DependencyAnalyzer.analyze(targetDir);

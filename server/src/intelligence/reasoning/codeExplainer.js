@@ -3,14 +3,10 @@ import path from 'path';
 import { AstParser } from '../ast/astParser.js';
 
 export class CodeExplainer {
-  static explainFileOrSymbol(targetPath, symbolName) {
-    let filePath = targetPath;
-    if (!fs.existsSync(filePath)) {
-      filePath = path.join(process.cwd(), 'src', 'App.jsx');
-    }
-
+  /** `filePath` is a file the caller may read. */
+  static explainFileOrSymbol(filePath, symbolName) {
     const ast = AstParser.parseFile(filePath);
-    const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
+    const content = fs.readFileSync(filePath, 'utf8');
 
     // Calculate Cyclomatic Complexity approximation by counting control structures
     const ifCount = (content.match(/if\s*\(/g) || []).length;

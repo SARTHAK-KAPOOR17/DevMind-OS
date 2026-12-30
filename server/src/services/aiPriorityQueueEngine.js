@@ -5,8 +5,7 @@ import { TestAuditor } from '../intelligence/testing/testAuditor.js';
 import { DependencyAuditor } from '../intelligence/dependency/dependencyAuditor.js';
 
 export class AiPriorityQueueEngine {
-  static computeMaintainabilityWhy(repo) {
-    const targetDir = repo.scratchDir && repo.scratchDir.length > 0 ? repo.scratchDir : process.cwd();
+  static computeMaintainabilityWhy(repo, targetDir) {
     const graph = TwinGraphGenerator.generateGraph(targetDir);
 
     const hurtingFactors = [];
@@ -75,8 +74,7 @@ export class AiPriorityQueueEngine {
     };
   }
 
-  static computeSecurityWhy(repo) {
-    const targetDir = repo.scratchDir && repo.scratchDir.length > 0 ? repo.scratchDir : process.cwd();
+  static computeSecurityWhy(repo, targetDir) {
     const secReport = SecurityAuditor.auditRepository(targetDir);
 
     const hurtingFactors = secReport.findings.slice(0, 5).map((f) => ({
@@ -107,8 +105,7 @@ export class AiPriorityQueueEngine {
     };
   }
 
-  static computeTestingWhy(repo) {
-    const targetDir = repo.scratchDir && repo.scratchDir.length > 0 ? repo.scratchDir : process.cwd();
+  static computeTestingWhy(repo, targetDir) {
     const testReport = TestAuditor.auditRepository(targetDir);
 
     const hurtingFactors = testReport.untestedModules.slice(0, 5).map((m) => ({
@@ -134,8 +131,7 @@ export class AiPriorityQueueEngine {
     };
   }
 
-  static computeDependencyWhy(repo) {
-    const targetDir = repo.scratchDir && repo.scratchDir.length > 0 ? repo.scratchDir : process.cwd();
+  static computeDependencyWhy(repo, targetDir) {
     const depReport = DependencyAuditor.auditRepository(targetDir);
 
     const hurtingFactors = depReport.highImpactDependencies.slice(0, 5).map((d) => ({
@@ -161,8 +157,7 @@ export class AiPriorityQueueEngine {
     };
   }
 
-  static computePriorityQueue(repo) {
-    const targetDir = repo.scratchDir && repo.scratchDir.length > 0 ? repo.scratchDir : process.cwd();
+  static computePriorityQueue(repo, targetDir) {
     const graph = TwinGraphGenerator.generateGraph(targetDir);
     const secReport = SecurityAuditor.auditRepository(targetDir);
     const testReport = TestAuditor.auditRepository(targetDir);

@@ -1,8 +1,10 @@
-import path from 'path';
+import { limiter } from '../bugRisk/limiter.js';
+import { inTurn } from '../bugRisk/liveHistory.js';
 import { RepoScanner } from '../intelligence/scanner/repoScanner.js';
 import { GitImporter } from '../intelligence/git/gitImporter.js';
 import { buildAnalysis, countSymbols } from './repositoryAnalysis.js';
 import { setOpenProject } from './activeProject.js';
+import { NOT_A_REPOSITORY, repositoryName, scanFolder } from './scanFolder.js';
 import { logger } from '../utils/logger.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { prisma } from '../config/database.js';
@@ -11,6 +13,12 @@ const IDLE = { currentStage: 'Idle', currentStageNumber: 0, logs: [], failed: fa
 
 /** The latest scan of each account. */
 const scans = new Map();
+
+/**
+ * Clones and downloads of all accounts, a few at a time. A job here waits for nothing else, so a scan that holds the
+ * turn of its folder always gets a place in the end.
+ */
+const fetchPlace = limiter(3);
 
 const fetchWithTimeout = async (url, opts = {}, timeoutMs = 5000) => {
   const controller = new AbortController();
@@ -26,6 +34,9 @@ const fetchWithTimeout = async (url, opts = {}, timeoutMs = 5000) => {
 };
 
 export class GithubIngestionService {
+  /** Where repositories are cloned from. Tests put repositories on this disk in its place. */
+  static cloneBase = 'https://github.com';
+
   static getScanState(userId) {
     return (userId && scans.get(userId)) || IDLE;
   }
@@ -37,8 +48,10 @@ export class GithubIngestionService {
     /** Whose project it becomes. */
     userId
   ) {
-    const cleanOwner = owner.trim();
-    const cleanRepo = repo.trim().replace(/\.git$/, '');
+    // Checked by the callers too. The names become folders on this server.
+    const names = repositoryName(owner, repo);
+    if (!names) throw new ApiError(400, NOT_A_REPOSITORY);
+    const { owner: cleanOwner, repo: cleanRepo } = names;
     const fullName = `${cleanOwner}/${cleanRepo}`;
     const repositoryId = `${cleanOwner}_${cleanRepo}`.toLowerCase();
 
@@ -158,146 +171,150 @@ export class GithubIngestionService {
       addLog(3, 'GitHub API Repository Lookup', 'success', `API note: ${apiErr.message}; proceeding to clone.`);
     }
 
-    // STAGE 4: Repository Clone / Download (with GitHub Archive API Fallback)
-    addLog(4, 'Repository Clone / Download', 'in_progress', `Cloning ${fullName}...`);
-    const scratchDir = path.resolve(process.cwd(), 'scratch', 'repos', `${cleanOwner}_${cleanRepo}`);
-    const canonicalCloneUrl = `https://github.com/${cleanOwner}/${cleanRepo}.git`;
+    // The same spelling as the stored project gets, so that the folder is found again from it.
+    const scratchDir = scanFolder(userId, repoData?.owner?.login || cleanOwner, repoData?.name || cleanRepo);
+    // Two scans into one folder would delete each other's files, so they take turns.
+    return inTurn(scratchDir, async () => {
+      // STAGE 4: Repository Clone / Download (with GitHub Archive API Fallback)
+      addLog(4, 'Repository Clone / Download', 'in_progress', `Cloning ${fullName}...`);
+      const canonicalCloneUrl = `https://github.com/${cleanOwner}/${cleanRepo}.git`;
 
-    let gitMeta = null;
-    let cloneSuccess = false;
-    let cloneDiagnosticNote = '';
+      let gitMeta = null;
+      let cloneSuccess = false;
+      let cloneDiagnosticNote = '';
 
-    // Attempt 1: Git Clone via SimpleGit
-    try {
-      gitMeta = await GitImporter.cloneOrPull(canonicalCloneUrl, scratchDir, token);
-      cloneSuccess = true;
-      debugState.cloneStatus = 'SUCCESS_GIT';
-      debugState.cloneTimeMs = gitMeta.cloneTimeMs;
-      addLog(4, 'Repository Clone / Download', 'success', `Cloned repository into ${scratchDir} via Git in ${gitMeta.cloneTimeMs}ms.`);
-    } catch (cloneErr) {
-      const gitErrMsg = GitImporter.sanitizeUrl(cloneErr?.message || String(cloneErr));
-      logger.warn(`[GithubIngestionService] Git clone failed for ${fullName}: ${gitErrMsg}`);
-      cloneDiagnosticNote += `Git Clone Attempt: ${gitErrMsg}. `;
-    }
-
-    // Attempt 2: GitHub Archive Download Fallback (zipball API)
-    if (!cloneSuccess) {
-      addLog(4, 'Repository Clone / Download', 'in_progress', `Git clone failed. Attempting GitHub Archive API download fallback...`);
+      // Attempt 1: Git Clone via SimpleGit
       try {
-        const { GithubArchiveExtractor } = await import('../intelligence/git/githubArchiveExtractor.js');
-        const archiveResult = await GithubArchiveExtractor.downloadAndExtractArchive(cleanOwner, cleanRepo, scratchDir, token);
+        gitMeta = await fetchPlace(() => GitImporter.cloneOrPull(`${this.cloneBase}/${cleanOwner}/${cleanRepo}.git`, scratchDir, token));
         cloneSuccess = true;
-        debugState.cloneStatus = 'SUCCESS_ARCHIVE';
-        debugState.cloneTimeMs = archiveResult.timeMs;
-        addLog(
+        debugState.cloneStatus = 'SUCCESS_GIT';
+        debugState.cloneTimeMs = gitMeta.cloneTimeMs;
+        addLog(4, 'Repository Clone / Download', 'success', `Cloned ${fullName} via Git in ${gitMeta.cloneTimeMs}ms.`);
+      } catch (cloneErr) {
+        const gitErrMsg = GitImporter.sanitizeUrl(cloneErr?.message || String(cloneErr));
+        logger.warn(`[GithubIngestionService] Git clone failed for ${fullName}: ${gitErrMsg}`);
+        cloneDiagnosticNote += `Git Clone Attempt: ${gitErrMsg}. `;
+      }
+
+      // Attempt 2: GitHub Archive Download Fallback (zipball API)
+      if (!cloneSuccess) {
+        addLog(4, 'Repository Clone / Download', 'in_progress', `Git clone failed. Attempting GitHub Archive API download fallback...`);
+        try {
+          const { GithubArchiveExtractor } = await import('../intelligence/git/githubArchiveExtractor.js');
+          const archiveResult = await fetchPlace(() => GithubArchiveExtractor.downloadAndExtractArchive(cleanOwner, cleanRepo, scratchDir, token));
+          cloneSuccess = true;
+          debugState.cloneStatus = 'SUCCESS_ARCHIVE';
+          debugState.cloneTimeMs = archiveResult.timeMs;
+          addLog(
+            4,
+            'Repository Clone / Download',
+            'success',
+            `Downloaded & extracted ${archiveResult.filesExtractedCount} repository files via GitHub Archive API in ${archiveResult.timeMs}ms (Fallback).`
+          );
+        } catch (archiveErr) {
+          const archiveErrMsg = archiveErr?.message || String(archiveErr);
+          logger.error(`[GithubIngestionService] GitHub Archive fallback failed for ${fullName}: ${archiveErrMsg}`);
+          cloneDiagnosticNote += `Archive Fallback Attempt: ${archiveErrMsg}.`;
+        }
+      }
+
+      if (!cloneSuccess) {
+        debugState.cloneStatus = 'FAILED';
+        return failPipeline(
           4,
           'Repository Clone / Download',
-          'success',
-          `Downloaded & extracted ${archiveResult.filesExtractedCount} repository files via GitHub Archive API in ${archiveResult.timeMs}ms (Fallback).`
+          `Failed to download repository '${fullName}'. Diagnostic Details:\n• ${cloneDiagnosticNote}\n• Verification: Please verify repository URL spelling, GitHub API rate limits, or OAuth scope.`
         );
-      } catch (archiveErr) {
-        const archiveErrMsg = archiveErr?.message || String(archiveErr);
-        logger.error(`[GithubIngestionService] GitHub Archive fallback failed for ${fullName}: ${archiveErrMsg}`);
-        cloneDiagnosticNote += `Archive Fallback Attempt: ${archiveErrMsg}.`;
-      }
-    }
-
-    if (!cloneSuccess) {
-      debugState.cloneStatus = 'FAILED';
-      return failPipeline(
-        4,
-        'Repository Clone / Download',
-        `Failed to download repository '${fullName}'. Diagnostic Details:\n• ${cloneDiagnosticNote}\n• Verification: Please verify repository URL spelling, GitHub API rate limits, or OAuth scope.`
-      );
-    }
-
-    // STAGE 5: Recursive File Scan
-    addLog(5, 'Recursive File Scan', 'in_progress', `Scanning files in ${scratchDir}...`);
-    let scanResult;
-    try {
-      scanResult = RepoScanner.scanDirectory(scratchDir);
-      debugState.downloadedFiles = scanResult.totalFiles;
-      debugState.scannedFiles = scanResult.totalFiles;
-      debugState.scannedFolders = scanResult.totalFolders;
-      debugState.totalLoc = scanResult.totalLOC;
-
-      if (scanResult.totalFiles === 0) {
-        return failPipeline(5, 'Recursive File Scan', `No files found in scanned directory.`);
       }
 
-      addLog(5, 'Recursive File Scan', 'success', `Scanned ${scanResult.totalFiles} files across ${scanResult.totalFolders} folders (${scanResult.totalLOC.toLocaleString()} LOC).`);
-    } catch (scanErr) {
-      return failPipeline(5, 'Recursive File Scan', `File scan failed: ${scanErr.message}`);
-    }
+      // STAGE 5: Recursive File Scan
+      addLog(5, 'Recursive File Scan', 'in_progress', `Scanning files of ${fullName}...`);
+      let scanResult;
+      try {
+        scanResult = RepoScanner.scanDirectory(scratchDir);
+        debugState.downloadedFiles = scanResult.totalFiles;
+        debugState.scannedFiles = scanResult.totalFiles;
+        debugState.scannedFolders = scanResult.totalFolders;
+        debugState.totalLoc = scanResult.totalLOC;
 
-    // STAGE 6: Advanced AST Parsing & Security Scan
-    addLog(6, 'Advanced AST Parsing & Security Scan', 'in_progress', `Parsing AST constructs and running security scanner...`);
-    let counts;
-    try {
-      counts = countSymbols(scanResult.files);
-      debugState.functionsCount = counts.functionsCount;
-      debugState.classesCount = counts.classesCount;
-      addLog(6, 'Advanced AST Parsing & Security Scan', 'success', `Parsed AST: ${counts.astSymbolsCount} symbols (${counts.functionsCount} funcs, ${counts.componentsCount} comps, ${counts.routesCount} routes).`);
-    } catch (astErr) {
-      return failPipeline(6, 'Advanced AST Parsing & Security Scan', `AST parsing failed: ${astErr.message}`);
-    }
+        if (scanResult.totalFiles === 0) {
+          return failPipeline(5, 'Recursive File Scan', `No files found in scanned directory.`);
+        }
 
-    // STAGE 7: Multi-Language Technology Stack Detection & Metrics
-    addLog(7, 'Multi-Language Stack Detection & Metrics', 'in_progress', `Detecting languages, frameworks, and generating executive summary...`);
-    let analysis;
-    try {
-      analysis = buildAnalysis({
-        repositoryId,
-        cleanOwner,
-        cleanRepo,
-        fullName,
-        canonicalCloneUrl,
-        scratchDir,
-        scanResult,
-        counts,
-        gitMeta,
-        github: { repoData, commitsData, contribsData, languagesData, branchesData },
-      });
-      debugState.commitCount = analysis.commits.length;
-      addLog(7, 'Multi-Language Stack Detection & Metrics', 'success', `Health score ${analysis.overview?.health.score ?? 'not available'}, ${analysis.detectedStack.length} technologies found.`);
-    } catch (metricsErr) {
-      return failPipeline(7, 'Multi-Language Stack Detection & Metrics', `Metrics calculation failed: ${metricsErr.message}`);
-    }
+        addLog(5, 'Recursive File Scan', 'success', `Scanned ${scanResult.totalFiles} files across ${scanResult.totalFolders} folders (${scanResult.totalLOC.toLocaleString()} LOC).`);
+      } catch (scanErr) {
+        return failPipeline(5, 'Recursive File Scan', `File scan failed: ${scanErr.message}`);
+      }
 
-    // STAGE 8: Database Persistence
-    addLog(8, 'Database Persistence', 'in_progress', `Persisting analysis payload to database...`);
-    try {
-      const record = {
-        repoName: analysis.name,
-        owner: analysis.owner,
-        repoUrl: analysis.cloneUrl,
-        defaultBranch: analysis.defaultBranch,
-        healthGrade: analysis.healthGrade,
-        maintainabilityScore: analysis.maintainabilityScore,
-        totalFiles: analysis.totalFiles,
-        totalLoc: analysis.totalLoc,
-        primaryLanguage: analysis.primaryLanguage,
-        framework: analysis.framework,
-        techStack: analysis.detectedStack.map((s) => s.name),
-        analysisData: analysis,
-        scannedAt: new Date(analysis.scannedAt),
-      };
-      const saved = await prisma.repositoryHistory.upsert({
-        where: { userId_fullName: { userId, fullName: analysis.fullName } },
-        update: record,
-        create: { userId, fullName: analysis.fullName, ...record },
-        select: { id: true },
-      });
-      setOpenProject(userId, saved.id, analysis);
-      addLog(8, 'Database Persistence', 'success', 'Saved to your projects.');
-    } catch (dbErr) {
-      logger.error('Error saving repository history:', dbErr);
-      setOpenProject(userId, null, analysis);
-      addLog(8, 'Database Persistence', 'success', 'The project is ready, but it could not be added to your projects.');
-    }
+      // STAGE 6: Advanced AST Parsing & Security Scan
+      addLog(6, 'Advanced AST Parsing & Security Scan', 'in_progress', `Parsing AST constructs and running security scanner...`);
+      let counts;
+      try {
+        counts = countSymbols(scanResult.files);
+        debugState.functionsCount = counts.functionsCount;
+        debugState.classesCount = counts.classesCount;
+        addLog(6, 'Advanced AST Parsing & Security Scan', 'success', `Parsed AST: ${counts.astSymbolsCount} symbols (${counts.functionsCount} funcs, ${counts.componentsCount} comps, ${counts.routesCount} routes).`);
+      } catch (astErr) {
+        return failPipeline(6, 'Advanced AST Parsing & Security Scan', `AST parsing failed: ${astErr.message}`);
+      }
 
-    addLog(9, 'Ready', 'success', `${fullName} is ready.`);
-    debugState.finished = true;
-    return analysis;
+      // STAGE 7: Multi-Language Technology Stack Detection & Metrics
+      addLog(7, 'Multi-Language Stack Detection & Metrics', 'in_progress', `Detecting languages, frameworks, and generating executive summary...`);
+      let analysis;
+      try {
+        analysis = buildAnalysis({
+          repositoryId,
+          cleanOwner,
+          cleanRepo,
+          fullName,
+          canonicalCloneUrl,
+          scratchDir,
+          scanResult,
+          counts,
+          gitMeta,
+          github: { repoData, commitsData, contribsData, languagesData, branchesData },
+        });
+        debugState.commitCount = analysis.commits.length;
+        addLog(7, 'Multi-Language Stack Detection & Metrics', 'success', `Health score ${analysis.overview?.health.score ?? 'not available'}, ${analysis.detectedStack.length} technologies found.`);
+      } catch (metricsErr) {
+        return failPipeline(7, 'Multi-Language Stack Detection & Metrics', `Metrics calculation failed: ${metricsErr.message}`);
+      }
+
+      // STAGE 8: Database Persistence
+      addLog(8, 'Database Persistence', 'in_progress', `Persisting analysis payload to database...`);
+      try {
+        const record = {
+          repoName: analysis.name,
+          owner: analysis.owner,
+          repoUrl: analysis.cloneUrl,
+          defaultBranch: analysis.defaultBranch,
+          healthGrade: analysis.healthGrade,
+          maintainabilityScore: analysis.maintainabilityScore,
+          totalFiles: analysis.totalFiles,
+          totalLoc: analysis.totalLoc,
+          primaryLanguage: analysis.primaryLanguage,
+          framework: analysis.framework,
+          techStack: analysis.detectedStack.map((s) => s.name),
+          analysisData: analysis,
+          scannedAt: new Date(analysis.scannedAt),
+        };
+        const saved = await prisma.repositoryHistory.upsert({
+          where: { userId_fullName: { userId, fullName: analysis.fullName } },
+          update: record,
+          create: { userId, fullName: analysis.fullName, ...record },
+          select: { id: true },
+        });
+        setOpenProject(userId, saved.id, analysis);
+        addLog(8, 'Database Persistence', 'success', 'Saved to your projects.');
+      } catch (dbErr) {
+        logger.error('Error saving repository history:', dbErr);
+        setOpenProject(userId, null, analysis);
+        addLog(8, 'Database Persistence', 'success', 'The project is ready, but it could not be added to your projects.');
+      }
+
+      addLog(9, 'Ready', 'success', `${fullName} is ready.`);
+      debugState.finished = true;
+      return analysis;
+    });
   }
 }

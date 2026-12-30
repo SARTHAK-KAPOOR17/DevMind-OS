@@ -124,7 +124,7 @@ export function bugRiskOf(project, token, options = {}) {
 
   // A result is only shown to someone with the same repository, the same scan of it and the same way into GitHub.
   const who = token ? createHash('sha256').update(token).digest('hex') : '';
-  const key = [analysis.owner, analysis.name, analysis.scannedAt, who].join(' ').toLowerCase();
+  const key = [project.userId, analysis.owner, analysis.name, analysis.scannedAt, who].join(' ').toLowerCase();
   const entry = results.get(key) ?? { answer: { ...EMPTY, state: 'preparing' }, checkedOn: -DAY, isChecking: false };
   results.delete(key);
   results.set(key, entry);

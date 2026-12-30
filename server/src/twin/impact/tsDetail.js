@@ -11,12 +11,12 @@ export function describeTsEntity(builder, checker, entity) {
 
   const fn = functionBehind(node);
   if (fn) {
-    detail.signature = signatureOf(checker, fn);
+    detail.signature = signatureOf(checker, fn, builder.project);
   } else if (['variable', 'property', 'field', 'type'].includes(entity.kind) && !ts.isBindingElement(node)) {
     const typed = ts.isTypeAliasDeclaration(node) ? node.name : node;
     // Widened, so that `3000` -> `4000` is a new value but not a new type.
     const type = checker.getBaseTypeOfLiteralType(checker.getTypeAtLocation(typed));
-    detail.valueType = checker.typeToString(type, undefined, TYPE_FORMAT);
+    detail.valueType = builder.project.withoutServerPaths(checker.typeToString(type, undefined, TYPE_FORMAT));
   }
   return detail;
 }
@@ -28,14 +28,15 @@ function functionBehind(node) {
   return initializer && unwrapFunction(initializer);
 }
 
-function signatureOf(checker, fn) {
+function signatureOf(checker, fn, project) {
   const signature = checker.getSignatureFromDeclaration(fn);
+  const typeText = (type) => project.withoutServerPaths(checker.typeToString(type, fn, TYPE_FORMAT));
   return {
     isAsync: Boolean(ts.canHaveModifiers(fn) && ts.getModifiers(fn)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)),
-    returnType: signature ? checker.typeToString(checker.getReturnTypeOfSignature(signature), fn, TYPE_FORMAT) : 'unknown',
+    returnType: signature ? typeText(checker.getReturnTypeOfSignature(signature)) : 'unknown',
     params: fn.parameters.map((parameter) => ({
       name: parameter.name.getText().replace(/\s+/g, ' '),
-      type: checker.typeToString(checker.getTypeAtLocation(parameter), fn, TYPE_FORMAT),
+      type: typeText(checker.getTypeAtLocation(parameter)),
       optional: Boolean(parameter.questionToken || parameter.initializer || parameter.dotDotDotToken),
       destructuredKeys: ts.isObjectBindingPattern(parameter.name)
         ? parameter.name.elements.map((element) => (element.propertyName || element.name).getText())

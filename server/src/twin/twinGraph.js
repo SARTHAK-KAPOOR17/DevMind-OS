@@ -2,7 +2,7 @@ import path from 'path';
 import { RepositoryIndexBuilder } from './repositoryIndex.js';
 
 export class TwinGraphGenerator {
-  static generateGraph(targetDir = process.cwd()) {
+  static generateGraph(targetDir) {
     const index = RepositoryIndexBuilder.build(targetDir);
     const nodes = new Map();
     const edges = [];

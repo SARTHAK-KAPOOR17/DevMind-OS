@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { plainFileStat } from '../twin/impact/sourceFiles.js';
 
 export class AISummaryGenerator {
   static generateSummary(
@@ -21,7 +22,7 @@ export class AISummaryGenerator {
 
     if (scratchDir) {
       const readmePath = path.join(scratchDir, 'README.md');
-      if (fs.existsSync(readmePath)) {
+      if (plainFileStat(scratchDir, 'README.md')) {
         try {
           readmeText = fs.readFileSync(readmePath, 'utf-8').substring(0, 1500);
         } catch (e) {

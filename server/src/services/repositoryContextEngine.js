@@ -25,7 +25,7 @@ export class RepositoryContextEngine {
   static buildContext(
     classification,
     repo,
-    targetDir = process.cwd()
+    targetDir
   ) {
     const repoName = repo?.name || 'Current Repository';
     const fullName = repo?.fullName || 'devmind-os/core';

@@ -2,7 +2,7 @@ import { RepoScanner } from '../scanner/repoScanner.js';
 import { TwinGraphGenerator } from '../../twin/twinGraph.js';
 
 export class TestAuditor {
-  static auditRepository(targetDir = process.cwd()) {
+  static auditRepository(targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
     const graph = TwinGraphGenerator.generateGraph(targetDir);
 

@@ -35,7 +35,8 @@ export function findFailingFiles(input) {
   for (const { finding, kind, cause } of input.findings) {
     const origin = causeOf(finding.message, changes) || originIn(finding.file);
     if (!origin) continue;
-    const isChanged = input.modifiedFiles.includes(finding.file);
+    // A file that the change adds is not in the old graph, so there is no place in it to link from.
+    const isChanged = input.modifiedFiles.includes(finding.file) || !moduleOf(finding.file);
     const edge = { kind: 'IMPORT_BINDING', file: finding.file, line: finding.line, snippet: finding.snippet, description: `can no longer be loaded: ${cause}`, confidence: 'high' };
     fail({ file: finding.file, kind, cause, line: finding.line, origin, edge: isChanged ? undefined : edge });
   }
@@ -56,7 +57,8 @@ export function findFailingFiles(input) {
   for (let i = 0; i < queue.length; i++) {
     const broken = queue[i];
     const module = moduleOf(broken.file);
-    for (const edge of store.incoming.get(module.id) || []) {
+    // A file that the change adds is not in the old graph, and nothing there imports it.
+    for (const edge of store.incoming.get(module?.id) || []) {
       const isAsset = edge.kind === 'READS' && (broken.removed || broken.kind === 'syntax') && loadsAtStart(store, edge);
       if (!isAsset && (edge.kind !== 'IMPORTS_MODULE' || edge.partial)) continue;
       if (failing.has(edge.file) || !stillImports(input, edge, broken)) continue;

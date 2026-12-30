@@ -5,7 +5,7 @@ import { DevOpsValidator } from '../devops/devopsValidator.js';
 import { RepoSummarizer } from '../../intelligence/summary/repoSummarizer.js';
 
 export class EnterpriseAudit {
-  static generateConsolidatedAudit(targetDir = process.cwd()) {
+  static generateConsolidatedAudit(targetDir) {
     const security = SecurityScanner.scan(targetDir);
     const codeQuality = CodeQualityEngine.analyze(targetDir);
     const performance = PerfAnalyzer.analyze(targetDir);

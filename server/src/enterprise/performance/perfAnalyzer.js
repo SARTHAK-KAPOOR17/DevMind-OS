@@ -2,7 +2,7 @@ import os from 'os';
 import { RepoScanner } from '../../intelligence/scanner/repoScanner.js';
 
 export class PerfAnalyzer {
-  static analyze(targetDir = process.cwd()) {
+  static analyze(targetDir) {
     const scan = RepoScanner.scanDirectory(targetDir);
     const mem = process.memoryUsage();
     const memoryUsageMb = Math.round(mem.heapUsed / 1024 / 1024 * 10) / 10;

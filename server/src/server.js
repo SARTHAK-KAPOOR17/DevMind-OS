@@ -20,6 +20,7 @@ import { RiskEngine } from './twin/riskEngine.js';
 import { AIProviderService } from './services/aiProviderService.js';
 import { openProjectOf, projectDirectory } from './services/activeProject.js';
 import { AuthService } from './services/auth.service.js';
+import { protectStoredSecrets } from './services/storedSecrets.js';
 import { readAccessToken } from './utils/authCookies.js';
 import { measureRequests, serveMetrics, watch } from './monitoring/metrics.js';
 import apiRoutes from './routes/index.js';
@@ -70,6 +71,12 @@ app.use('/api', apiLimiter);
 app.use(passport.initialize());
 configurePassport();
 
+/** The open project of whoever is signed in on the socket, or the sample. */
+const projectDirectoryOfSocket = async (socket) => {
+  const user = await AuthService.userFromAccessToken(readAccessToken(socket.request));
+  return projectDirectory(await openProjectOf(user?.id));
+};
+
 // Socket.IO Telemetry, Multi-Agent & Digital Twin Events
 io.on('connection', (socket) => {
   logger.info(`Socket.IO client connected: ${socket.id}`);
@@ -88,7 +95,8 @@ io.on('connection', (socket) => {
       await new Promise((r) => setTimeout(r, 300));
       socket.emit('embedding_progress', { stage: 'Calculating Cosine Similarity over code vectors...', progress: 70 });
       await new Promise((r) => setTimeout(r, 300));
-      const answer = ReasoningEngine.answerQuestion(data.question);
+      if (typeof data?.question !== 'string' || !data.question) throw new Error('A question is required');
+      const answer = ReasoningEngine.answerQuestion(data.question, await projectDirectoryOfSocket(socket));
       socket.emit('answer_generated', { answer });
     } catch (e) {
       socket.emit('ai_error', { message: e?.message || 'Reasoning engine error' });
@@ -99,7 +107,9 @@ io.on('connection', (socket) => {
     try {
       socket.emit('agent_thinking', { stage: 'Agent Router analyzing prompt intent...', progress: 20 });
       await new Promise((r) => setTimeout(r, 250));
-      const result = await AgentRouter.dispatch(data.prompt);
+      if (typeof data?.prompt !== 'string' || !data.prompt) throw new Error('A prompt is required');
+      const user = await AuthService.userFromAccessToken(readAccessToken(socket.request));
+      const result = await AgentRouter.dispatch(data.prompt, undefined, user?.id);
       for (const step of result.response.thinkingSteps) {
         socket.emit('agent_step', { step });
         await new Promise((r) => setTimeout(r, 150));
@@ -114,8 +124,7 @@ io.on('connection', (socket) => {
     try {
       socket.emit('twin_simulation_start', { stage: 'Building digital twin AST dependency model...', progress: 20 });
       socket.emit('twin_simulation_progress', { stage: 'Resolving requested change against repository evidence...', progress: 45 });
-      const user = await AuthService.userFromAccessToken(readAccessToken(socket.request));
-      const targetDir = projectDirectory(await openProjectOf(user?.id));
+      const targetDir = await projectDirectoryOfSocket(socket);
       const impact = ImpactAnalyzer.analyzeChangeRequest({
         targetId: data.target,
         changeType: data.action,
@@ -220,6 +229,11 @@ process.on('unhandledRejection', (reason) => {
 // Start Server
 const startServer = async () => {
   await connectDatabase();
+  try {
+    await protectStoredSecrets();
+  } catch (error) {
+    logger.error(`Stored tokens could not be protected, the next start tries again: ${error.message}`);
+  }
   if (env.METRICS_PORT) {
     watch({ countClients: () => io.engine.clientsCount, checkDatabase: () => prisma.$queryRaw`SELECT 1` });
     serveMetrics(env.METRICS_PORT)

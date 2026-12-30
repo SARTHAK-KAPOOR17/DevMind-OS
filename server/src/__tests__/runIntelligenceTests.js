@@ -39,9 +39,8 @@ async function runTests() {
     totalFiles: 25,
     totalLoc: 5000,
     vulnerabilities: [],
-    scratchDir: rootDir,
   };
-  const queue = AiPriorityQueueEngine.computePriorityQueue(dummyRepo);
+  const queue = AiPriorityQueueEngine.computePriorityQueue(dummyRepo, rootDir);
   console.log(`[PASS] 5. Priority Queue Items: ${queue.length} items computed with severity & evidence`);
 
   // Test 6: Intent Router

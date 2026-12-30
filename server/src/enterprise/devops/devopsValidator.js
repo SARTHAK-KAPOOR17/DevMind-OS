@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 
 export class DevOpsValidator {
-  static validate(targetDir = process.cwd()) {
+  static validate(targetDir) {
     const dockerfilePath = path.join(targetDir, 'Dockerfile');
     const dockerComposePath = path.join(targetDir, 'docker-compose.yml');
     const workflowsPath = path.join(targetDir, '.github', 'workflows');

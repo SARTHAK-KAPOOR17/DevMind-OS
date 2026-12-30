@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { plainFileStat } from '../../twin/impact/sourceFiles.js';
 
 export class DependencyAnalyzer {
   static analyze(dirPath) {
@@ -8,7 +9,7 @@ export class DependencyAnalyzer {
 
     // 1. package.json
     const packageJsonPath = path.join(dirPath, 'package.json');
-    if (fs.existsSync(packageJsonPath)) {
+    if (plainFileStat(dirPath, 'package.json')) {
       manifestsFound.push('package.json');
       try {
         const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
@@ -28,7 +29,7 @@ export class DependencyAnalyzer {
 
     // 2. requirements.txt
     const reqTxtPath = path.join(dirPath, 'requirements.txt');
-    if (fs.existsSync(reqTxtPath)) {
+    if (plainFileStat(dirPath, 'requirements.txt')) {
       manifestsFound.push('requirements.txt');
       try {
         const lines = fs.readFileSync(reqTxtPath, 'utf8').split('\n');

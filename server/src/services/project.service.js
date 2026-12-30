@@ -1,5 +1,6 @@
 import { prisma } from '../config/database.js';
 import { ApiError } from '../middleware/error.middleware.js';
+import { seenBy } from './org.service.js';
 import { Visibility } from '@prisma/client';
 
 export class ProjectService {
@@ -30,9 +31,9 @@ export class ProjectService {
     return project;
   }
 
-  static async getProjectById(projectId) {
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
+  static async getProjectById(projectId, userId) {
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, organization: seenBy(userId) },
       include: { repositories: true },
     });
 
@@ -43,7 +44,9 @@ export class ProjectService {
     return project;
   }
 
-  static async listProjectsByOrg(orgId) {
+  static async listProjectsByOrg(orgId, userId) {
+    const org = await prisma.organization.findFirst({ where: { id: orgId, ...seenBy(userId) }, select: { id: true } });
+    if (!org) throw new ApiError(404, 'Organization not found');
     return prisma.project.findMany({
       where: { orgId },
       include: { repositories: true },

@@ -11,6 +11,7 @@ import {
 } from '../utils/jwt.js';
 import { ApiError } from '../middleware/error.middleware.js';
 import { formatNameFromEmail } from '../utils/formatName.js';
+import { hashToken, openToken, sealToken } from '../utils/secrets.js';
 
 export class OAuthSignInError extends Error {
   code;
@@ -68,7 +69,7 @@ export class AuthService {
     const { exp } = jwt.decode(refreshToken);
 
     await prisma.session.create({
-      data: { id: sessionId, userId: user.id, refreshToken, expiresAt: new Date(exp * 1000) },
+      data: { id: sessionId, userId: user.id, refreshToken: hashToken(refreshToken), expiresAt: new Date(exp * 1000) },
     });
 
     return { user: toPublicUser(user), accessToken, refreshToken };
@@ -124,7 +125,7 @@ export class AuthService {
    */
   static async signInWithProvider(identity) {
     const { provider, providerId, verifiedEmail, name, githubToken } = identity;
-    const token = githubToken ? { githubToken } : {};
+    const token = githubToken ? { githubToken: sealToken(githubToken) } : {};
     const link = provider === 'google' ? { googleId: providerId } : { githubId: providerId };
 
     const known = await prisma.user.findUnique({
@@ -197,7 +198,8 @@ export class AuthService {
     if (!payload.sessionId) return null;
     const session = await prisma.session.findUnique({ where: { id: payload.sessionId }, include: { user: true } });
     if (!session || session.isRevoked || session.expiresAt < new Date() || session.userId !== payload.userId) return null;
-    return session.user;
+    // The one place a stored GitHub token is opened.
+    return { ...session.user, githubToken: openToken(session.user.githubToken) };
   }
 
   /**
@@ -211,7 +213,7 @@ export class AuthService {
       throw rejected();
     }
 
-    const session = await prisma.session.findUnique({ where: { refreshToken }, include: { user: true } });
+    const session = await prisma.session.findUnique({ where: { refreshToken: hashToken(refreshToken) }, include: { user: true } });
     if (!session || session.isRevoked || session.expiresAt < new Date()) throw rejected();
 
     const { user } = session;
@@ -229,7 +231,7 @@ export class AuthService {
    */
   static async logout(refreshToken) {
     if (refreshToken) {
-      await prisma.session.updateMany({ where: { refreshToken }, data: { isRevoked: true } });
+      await prisma.session.updateMany({ where: { refreshToken: hashToken(refreshToken) }, data: { isRevoked: true } });
     }
   }
 }

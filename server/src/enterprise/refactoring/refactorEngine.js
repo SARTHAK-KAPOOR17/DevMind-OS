@@ -1,7 +1,7 @@
 import { CodeQualityEngine } from '../quality/codeQualityEngine.js';
 
 export class RefactorEngine {
-  static suggest(targetDir = process.cwd()) {
+  static suggest(targetDir) {
     const quality = CodeQualityEngine.analyze(targetDir);
     const suggestions = [];
 

@@ -35,6 +35,7 @@ export const SourceList = ({ sources, idOf, openNumbers, onToggle }) => (
                 {source.file}:{source.start}
               </FilePath>
               {source.name && <FilePath className="block text-slate-400">{source.name}</FilePath>}
+              {source.link && <span className="block text-xs text-slate-400 [overflow-wrap:anywhere]">Found through the code: {source.link}</span>}
             </span>
             <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-slate-400 ${isOpen ? 'rotate-180' : ''}`} />
           </button>

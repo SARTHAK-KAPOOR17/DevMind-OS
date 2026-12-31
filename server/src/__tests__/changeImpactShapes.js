@@ -401,7 +401,54 @@ body {
 
 const CARD_RULE = 'src/theme.css#@media (min-width: 600px) .card';
 
+/** Files without code of their own, which only pass on what others export. */
+const PASSED_ON = {
+  'tsconfig.json': '{ "compilerOptions": { "strict": true, "module": "esnext", "moduleResolution": "bundler", "target": "es2022" } }',
+  'src/add.ts': `export function add(a: number, b: number) {
+  return a + b;
+}
+`,
+  'src/index.ts': "export * from './add';\n",
+  'src/unused.ts': "export * from './add';\n",
+  'src/app.ts': `import { add } from './index';
+
+export function total() {
+  // @ts-expect-error A text is no number.
+  return add('1', 2);
+}
+`,
+  'src/main.ts': `import { total } from './app';
+
+total();
+`,
+};
+
 export const SHAPES = [
+  {
+    name: 'File that only passes on exports deleted',
+    files: PASSED_ON,
+    file: 'src/index.ts',
+    deleted: true,
+    changed: [{ entity: 'src/index.ts#<module>', change: 'deleted' }],
+    direct: ['src/app.ts#total'],
+    indirect: ['src/main.ts#<module>'],
+    breaking: ['src/app.ts#total', 'src/main.ts#<module>'],
+    check(result) {
+      assert.strictEqual(result.semanticChange, true);
+      assert(result.summary.startsWith('File `src/index.ts` removed.'), result.summary);
+      assert.deepStrictEqual(result.loadFailures.map((item) => item.file), ['src/app.ts', 'src/main.ts']);
+    },
+  },
+  {
+    name: 'File that only passes on exports deleted, and nobody imports it',
+    files: PASSED_ON,
+    file: 'src/unused.ts',
+    deleted: true,
+    changed: [{ entity: 'src/unused.ts#<module>', change: 'deleted' }],
+    direct: [],
+    indirect: [],
+    check: (result) => assert.strictEqual(result.summary, 'File `src/unused.ts` removed. No other code in the repository depends on it.'),
+  },
   {
     name: 'CSS: one declaration removed from a class used by one component',
     files: WEB_ASSETS,

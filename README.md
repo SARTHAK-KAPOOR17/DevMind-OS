@@ -98,6 +98,7 @@ All settings are in `server/.env`. [`server/.env.example`](server/.env.example) 
 | `ML_SERVICE_URL` | No | Address of the Python service with the larger bug-risk model. Without it, the small model ranks |
 | `METRICS_PORT` | No | Port where Prometheus reads the numbers for [monitoring](#monitoring). Off when empty. Docker sets it |
 | `TRUST_PROXY` | Only behind a proxy | Number of proxies in front of the server, so that rate limits count visitors. Docker sets it |
+| `WEBSITE_SECRET` | Only [online](#deploy-online-vercel-and-render) | Secret that the website adds to the requests it passes on. Once set, the server answers nobody else |
 | `SCAN_MEMORY_MB` | No | Memory for reading the code of a project, 2048 by default. Below 1024 the server does one heavy thing at a time |
 | `SCAN_TIME_LIMIT_S` | No | Longest that reading a project may take, 300 seconds by default |
 | `MAX_REPOSITORY_MB` | No | Largest repository that is downloaded, 1000 by default |
@@ -118,8 +119,10 @@ The website runs on [Vercel](https://vercel.com) and passes API calls on to the 
 
 1. Create a PostgreSQL database and its tables. In `server`, set `DATABASE_URL` to its address and run `npx prisma db push`.
 2. On Render, create a Blueprint from this repository. It reads [`render.yaml`](render.yaml) and asks for the values it does not set. `FRONTEND_URL` and `CORS_ORIGIN` are the address of the website on Vercel. Leave the sign-in values empty if you do not use that sign-in.
-3. On Vercel, import the repository. [`vercel.json`](vercel.json) has all settings. It expects the server at `https://devmind-os-api.onrender.com`; change that address there if Render gave you another one.
+3. On Vercel, import the repository. [`vercel.json`](vercel.json) has all settings. It expects the server at `https://devmind-os-api.onrender.com`; change that address there if Render gave you another one. Add the environment variable `WEBSITE_SECRET`, a random value like the two above, and deploy. Then set the same value on Render, and the server answers only what comes through the website.
 4. For GitHub or Google sign-in, use the website's address for the callback, such as `https://your-site.vercel.app/auth/github/callback`, both at the provider and in `GITHUB_CALLBACK_URL` or `GOOGLE_CALLBACK_URL` on Render.
+
+If Render does not let you create a Blueprint, create a Web Service instead: root directory `server`, Docker, health check path `/health`, and the values from `render.yaml` as environment variables.
 
 On Render's free plan the server sleeps after 15 minutes without visitors, so the next visit takes a while. Downloaded projects are lost then and have to be scanned again. Only small projects fit in its memory.
 

@@ -312,6 +312,8 @@ function attachCompilerFindings(graph, items, findings, changes) {
     // Import statements are reported through the file; the code using them has its own error or item.
     if (!entity || entity.kind === 'import' || entity.kind === 'module') continue;
     const cause = changes.find((change) => change.entity.file === finding.file) || changes.find((change) => change.contractChange) || changes[0];
+    // Without code to blame, the error is still listed with the others.
+    if (!cause) continue;
     const step = { entityId: entity.id, name: entity.qualifiedName, kind: entity.kind, file: entity.file, line: entity.line };
     byId.set(entity.id, {
       ...step,

@@ -1092,6 +1092,45 @@ test('fields that are not texts, impossible ids and names are refused, and no pa
   assert.deepStrictEqual(githubRequests, []);
 });
 
+test('with a website secret, the server answers only what the website passes on', async () => {
+  const { env } = await import('../config/env.js');
+  const ask = async (route, headers = {}) => (await realFetch(`http://${address}${route}`, { headers })).status;
+  const socket = '/socket.io/?EIO=4&transport=polling';
+  const guarded = ['/api/v1/twin/files', '/API/v1/twin/files', '/api/health', '/auth/me', '//health', '/health/../api/v1/twin/files', socket];
+  assert.strictEqual(await ask('/api/v1/twin/files'), 200, 'without a secret everybody is answered');
+  assert.strictEqual(await ask(socket), 200);
+  env.WEBSITE_SECRET = 'of-the-website';
+  try {
+    for (const route of guarded) {
+      for (const sent of [undefined, '', 'of-the-websit', 'OF-THE-WEBSITE', '$WEBSITE_SECRET', 'of-the-website, of-the-website']) {
+        assert.strictEqual(await ask(route, sent === undefined ? {} : { 'X-Website-Secret': sent }), 403, `${route} with ${sent}`);
+      }
+    }
+    assert.strictEqual(await ask('/api/v1/twin/files?x-website-secret=of-the-website'), 403);
+    assert.strictEqual(await ask('/health'), 200, 'the host can ask whether the server is alive');
+    const right = { 'X-Website-Secret': 'of-the-website' };
+    for (const route of ['/api/v1/twin/files', '/api/health', socket]) assert.strictEqual(await ask(route, right), 200, route);
+    assert.strictEqual(await ask('/auth/me', right), 200);
+    assert.ok(!logged.some((line) => line.includes('of-the-website')), 'the secret is not logged');
+  } finally {
+    env.WEBSITE_SECRET = '';
+  }
+});
+
+test('Vercel adds the secret to every request it passes on, and to no other', () => {
+  const vercel = JSON.parse(fs.readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'));
+  const [route] = vercel.routes;
+  const source = new RegExp(route.src);
+  const passedOn = vercel.rewrites.filter((rewrite) => rewrite.destination.startsWith('https://'));
+  assert.ok(passedOn.length >= 5);
+  for (const { source: path } of passedOn) assert.match(path.replace(':path*', 'a/b'), source);
+  for (const path of ['/', '/app/overview', '/assets/index.js', '/apis', '/authors']) assert.doesNotMatch(path, source);
+  assert.strictEqual(route.continue, true, 'the rewrites still decide where a request goes');
+  assert.deepStrictEqual(route.transforms, [
+    { type: 'request.headers', op: 'set', target: { key: 'x-website-secret' }, args: '$WEBSITE_SECRET', env: ['WEBSITE_SECRET'] },
+  ]);
+});
+
 const only = process.argv[2];
 let failed = 0;
 let ran = 0;

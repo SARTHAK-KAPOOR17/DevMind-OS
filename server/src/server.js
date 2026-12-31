@@ -12,6 +12,7 @@ import { connectDatabase, prisma } from './config/database.js';
 import { configurePassport } from './config/passport.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { apiLimiter } from './middleware/rateLimit.middleware.js';
+import { isFromWebsite, onlyFromWebsite } from './middleware/website.middleware.js';
 import { ReasoningEngine } from './intelligence/reasoning/reasoningEngine.js';
 import { AgentRouter } from './agents/agentRouter.js';
 import { LiveMonitor } from './enterprise/monitoring/liveMonitor.js';
@@ -35,11 +36,13 @@ const io = new SocketIOServer(httpServer, {
     origin: env.CORS_ORIGIN.split(','),
     credentials: true,
   },
+  allowRequest: (req, answer) => answer(null, isFromWebsite(req)),
 });
 app.set('io', io);
 io.engine.use(cookieParser());
 
 app.use(measureRequests);
+app.use(onlyFromWebsite);
 
 // Security & Cookie Middlewares
 app.use(

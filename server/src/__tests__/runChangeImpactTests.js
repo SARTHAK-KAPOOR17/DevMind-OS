@@ -223,7 +223,7 @@ function list(items) {
 
 function run(root, scenario) {
   const original = (scenario.files || FIXTURE)[scenario.file];
-  const modified = scenario.edits.reduce((text, [from, to]) => edit(text, from, to), original);
+  const modified = scenario.deleted ? null : scenario.edits.reduce((text, [from, to]) => edit(text, from, to), original);
   const result = analyzeFileChanges(root, [{ path: scenario.file, before: original, after: modified }]);
 
   const actual = [...result.direct, ...result.indirect];

@@ -33,6 +33,8 @@ export const env = {
   CORS_ORIGIN: process.env.CORS_ORIGIN || '',
   /** How many proxies stand in front of the server. Their word on who the visitor is gets believed, nobody else's. */
   TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
+  /** What the website adds to every request it passes on. Once set, the server answers nobody else. */
+  WEBSITE_SECRET: (process.env.WEBSITE_SECRET || '').trim(),
 
   /** 'lax' when the website passes API calls on to the server itself. 'none' lets another domain send the cookie. */
   COOKIE_SAME_SITE: oneOf(process.env.COOKIE_SAME_SITE, ['lax', 'none', 'strict'], process.env.NODE_ENV === 'production' ? 'none' : 'lax'),

@@ -21,7 +21,10 @@ services:
       - key: NODE_OPTIONS
         value: --max-old-space-size=160
       - key: TRUST_PROXY
-        value: '2'
+        value: '4'
+      # The same value as on Vercel. The server then answers only what the website passes on.
+      - key: WEBSITE_SECRET
+        sync: false
       - key: COOKIE_SAME_SITE
         value: lax
       - key: MAX_REPOSITORY_MB

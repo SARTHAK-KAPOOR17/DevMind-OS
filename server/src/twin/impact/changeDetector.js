@@ -75,7 +75,8 @@ export function detectEntityChanges(
     if (match) {
       const change = compare(entity, match, detail(before, entity), detail(after, match), before);
       if (change) changes.push(change);
-    } else if (entity.kind !== 'module' || isResource(entity.file)) {
+    } else if (entity.kind !== 'module' || isResource(entity.file) || oldEntities.length === 1) {
+      // A file that only passes on what other files export has no declarations that could be reported instead of it.
       deleted.add(entity.id);
       // Members of a deleted container disappear with it.
       if (entity.containerId && deleted.has(entity.containerId)) continue;

@@ -1,5 +1,5 @@
 /** `code`, **bold** and [2], a link to the second source. Everything else stays plain text. */
-const Inline = ({ text, onCite }) =>
+export const Inline = ({ text, onCite }) =>
   text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[\d+\])/).map((part, index) => {
     if (/^`.+`$/.test(part)) {
       return (

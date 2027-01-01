@@ -306,7 +306,7 @@ export function checkPackages(files, texts) {
     .filter((file) => path.posix.basename(file) === 'package.json' && texts.has(file))
     .flatMap((file) => {
       try {
-        return [{ file, dir: path.posix.dirname(file) === '.' ? '' : `${path.posix.dirname(file)}/`, json: JSON.parse(texts.get(file)) }];
+        return [{ file, dir: path.posix.dirname(file) === '.' ? '' : `${path.posix.dirname(file)}/`, json: JSON.parse(texts.get(file)) ?? {} }];
       } catch {
         return []; // An unreadable manifest says nothing about packages.
       }

@@ -19,7 +19,7 @@ You can try it without an account: the app opens with a built-in sample project,
 | **Overview** | Grades the project from A to D with up to 13 checks, such as secrets in the code, unprotected endpoints, tests, complexity and copied code. Says whether anything speaks against a release, and shows which features are ready, which files need care, and a short quiz about the project. A small [machine learning model](#bug-risk-model) ranks the files where the next bug fix is likely, from the history GitHub has now. |
 | **Change Simulator** | Shows what a change would affect before you make it: files, functions, API routes and tests, directly and indirectly, with a risk score. The change can be an edit, a deleted file, uncommitted Git changes or a description. The report can be downloaded. |
 | **Architecture** | Draws the project from its code: folders and what they depend on, data models, screens, endpoints, live messages and the settings it needs. |
-| **Ask** | Answers questions about the project in plain language and names the source of every statement. Understands follow-up questions, and says so when the code has no answer. |
+| **Ask** | Answers questions about the project in plain language and names the source of every statement. Understands follow-up questions, and says so when the code has no answer. “What happens if I delete orderService.ts?” lists the affected files from the change simulator. “Explain everything about this project” gives a full report: how to run it, its structure, screens, endpoints, data and health. |
 
 **Languages:** the dependency graph covers JavaScript, TypeScript, Python and Prisma schemas. Ask also searches code in other languages and documentation.
 
@@ -153,6 +153,8 @@ The Change Simulator and the Architecture page work from the code alone, the Ove
 3. **Find:** a word search and the vectors are combined. The dependency graph then adds code that the matches call or are called by.
 4. **Answer:** Gemini writes statements that name their passages. Statements without a source, or with names that appear nowhere in the passages, are dropped.
 
+The report on the whole project is put together from the code itself, so it also works with "Search only" and without a Gemini key. Gemini only adds an introduction. Questions about a change, such as “What if I rename cancelOrder to voidOrder?”, are answered by the change simulator: the affected files, endpoints and tests come from the dependency graph, and Gemini only explains them. A sentence of it that contradicts the graph is left out. When a name fits several places, Ask lets you choose. Greetings and thanks are answered on the server and are never sent to Gemini.
+
 ### Bug-risk model
 
 The Overview ranks source files by how likely a bug fix is to touch them in the next six months.
@@ -241,7 +243,7 @@ The main endpoints. They answer for the open project of the account, or for the 
 | `GET /api/v1/overview` | No | The report behind the Overview and Architecture pages |
 | `GET /api/v1/bug-risk` | No | Files where the next bug fix is likely, and the latest commit on GitHub |
 | `GET /api/v1/ask` | No | Which project is open and whether answers can be written |
-| `POST /api/v1/ask` | No | Answers a question: `{ "question": "…", "write": true }`. With `"write": false` it only searches |
+| `POST /api/v1/ask` | No | Answers a question: `{ "question": "…", "write": true }`. With `"write": false` it only searches. `kind` in the answer is `question`, `change`, `report` or `chat` |
 | `GET /api/v1/twin/files` | No | Files that can be used in the Change Simulator |
 | `POST /api/v1/twin/simulate` | No | Shows what a change would affect |
 | `GET /api/v1/github/active-repo` | No | The open project and its scan |

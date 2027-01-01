@@ -22,6 +22,9 @@ const { MeaningIndex, meaningIndexOf } = await import('../ask/meaningIndex.js');
 const { connectedPassages } = await import('../ask/connections.js');
 const { prisma } = await import('../config/database.js');
 const { passagesOf } = await import('../ask/projectIndex.js');
+const { intentOf } = await import('../ask/intent.js');
+const { buildReport, factsOf } = await import('../ask/report.js');
+const { buildOverview } = await import('../overview/buildOverview.js');
 const { maskSecrets } = await import('../overview/secrets.js');
 const { SAMPLE_FILES } = await import('../overview/sampleProject.js');
 const { env } = await import('../config/env.js');
@@ -326,6 +329,43 @@ await test('search only, and a server without a key, send nothing at all', async
   assert.strictEqual(sent.length + embedded.length, 0);
 });
 
+console.log('Small talk and the report');
+await test('only a whole message of small talk is small talk', () => {
+  const chat = ['hi', 'Hi!', 'hiii', 'Hello there 👋', 'hi how are you?', 'hey bro, how are you doing today?', 'what can you do?', 'Who are you', 'thank you so much', 'ok thanks bye', 'good morning', "what's up", 'I am fine', 'namaste'];
+  const questions = [
+    'hi, how does login work?', 'What does this project do?', 'what is JWT authentication?', 'where is hello printed?', 'help me fix the cart', 'thanks, and where is the cart stored?', 'who are the users?',
+    'how is it going to the database?', 'what is up with checkout', 'are you using redis?', '???', 'Wie geht das Anmelden?',
+  ];
+  for (const text of chat) assert.strictEqual(intentOf(text).kind, 'chat', text);
+  for (const text of questions) assert.strictEqual(intentOf(text).kind, 'question', text);
+});
+await test('a report is written for the whole project, not for a part of it', () => {
+  const reports = ['Explain everything about this project', 'explain everything', 'Give me a full overview of this project', 'Summarize the whole codebase', 'describe the complete architecture of this project', 'Can you please explain the entire project to me?', 'tell me everything about this repo'];
+  const questions = ['Explain everything about the login', 'explain the complete login flow of this project', 'summarize the order service', 'show all routes of this project', 'how is the report created?', 'explain the report', 'what is this function'];
+  for (const text of reports) assert.strictEqual(intentOf(text).kind, 'report', text);
+  for (const text of questions) assert.strictEqual(intentOf(text).kind, 'question', text);
+});
+const reportOf = (files) => {
+  const root = project(files);
+  const report = buildReport(buildOverview(root, { name: 'x', fullName: 'x', url: null, branch: 'main', scannedAt: new Date().toISOString(), isSample: false }), factsOf(root));
+  return { root, report, texts: report.flatMap((part) => [part.text, ...part.items.map((item) => item.text)]).join('\n') };
+};
+await test('every place in the report is a line that exists, and shows what is said', () => {
+  const { root, report, texts } = reportOf(SAMPLE_FILES);
+  const lineAt = (item) => fs.readFileSync(path.join(root, item.file), 'utf-8').split('\n')[(item.line ?? 1) - 1];
+  for (const item of report.flatMap((part) => part.items)) if (item.file) assert.notStrictEqual(lineAt(item), undefined, item.text);
+  const itemsOf = (title) => report.find((part) => part.title === title).items;
+  for (const item of itemsOf('Data')) assert.ok(lineAt(item).startsWith(`model ${/\*\*(\w+)/.exec(item.text)[1]}`));
+  assert.ok(lineAt(itemsOf('What it is')[0]).startsWith('A small online bookshop.'));
+  for (const text of ['npm run server', 'JWT_SECRET', 'POST /api/orders', 'CheckoutPage', 'API endpoints: 7', 'React components: 11', 'Database models: 4']) assert.ok(texts.includes(text), text);
+});
+await test('a report hides secrets and copes with almost nothing', () => {
+  const key = 'ghp_' + 'a1B2'.repeat(9);
+  const { texts } = reportOf({ 'package.json': JSON.stringify({ description: `Sends mail with ${key} every day`, scripts: { start: `TOKEN=${key} node index.js`, odd: 5 } }), 'index.js': 'run();\n' });
+  assert.ok(texts.includes('npm run start') && !texts.includes(key));
+  for (const files of [{ 'README.md': '' }, { 'README.md': '# Only a title\n<p align="center">\n<img src="x">\n</p>\n' }, { 'package.json': '{ broken', 'a.py': 'x = 1\n' }, { 'package.json': 'null' }]) assert.ok(reportOf(files).report.length);
+});
+
 console.log('Over HTTP');
 const app = express();
 app.use(express.json());
@@ -343,6 +383,27 @@ await test('a visitor can ask about the sample', async () => {
   const { status: code, json } = await withGemini(() => says('From the amount.'), () => call({ question, write: true, history: [] }));
   assert.strictEqual(code, 200);
   assert.ok(json.data.answer.includes('[1]') && json.data.sources[0].text.length);
+});
+await test('small talk is answered without a search or the AI model', async () => {
+  const { status, json } = await withGemini(gemini, () => call({ question: 'hi how are you?', write: true }));
+  assert.deepStrictEqual([status, json.data.kind, sent.length + embedded.length], [200, 'chat', 0]);
+  assert.ok(json.data.answer.includes('bookshop'));
+});
+await test('the report comes with an introduction, and without one when the AI model is off or silent', async () => {
+  const ask = (write) => call({ question: 'Explain everything about this project', write });
+  const { json: full } = await withGemini(() => says('A bookshop.'), () => ask(true));
+  assert.ok(full.data.kind === 'report' && full.data.answer.includes('[1]') && full.data.sources.length && full.data.report.length > 5);
+  const { json: silent } = await withGemini(() => ({ status: 429 }), () => ask(true));
+  assert.ok(silent.data.notice && !silent.data.answer && !silent.data.sources.length);
+  const { json: off } = await withGemini(gemini, () => ask(false));
+  assert.strictEqual(sent.length + embedded.length, 0);
+  assert.deepStrictEqual([off.data.answer, off.data.notice, off.data.report], [null, null, full.data.report]);
+});
+await test('the details of a file are its own, and a file that does not exist has none', async () => {
+  const details = (file) => realFetch(`http://127.0.0.1:${server.address().port}/api/v1/intelligence/file-inspection?filePath=${encodeURIComponent(file)}`);
+  const { data } = await (await details('server/services/orderService.ts')).json();
+  assert.deepStrictEqual([data.path, data.dependentsCount, data.dependenciesCount], ['server/services/orderService.ts', 2, 4]);
+  for (const file of ['does/not/exist.ts', '']) assert.strictEqual((await details(file)).status, 404);
 });
 await test('bad questions are refused with a reason', async () => {
   for (const body of [{}, { question: 'a', write: false }, { question: 'x'.repeat(501), write: false }, { question: { a: 1 }, write: false }, { question }, { question, write: true, history: 'x' }]) assert.strictEqual((await call(body)).status, 400);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { API_BASE_URL } from '../../config/apiConfig';
+import { serverFetch } from '../../services/server';
 
 const CONTEXT_LINES = 4;
 
@@ -14,7 +15,7 @@ export const SourceInspector = ({ view }) => {
   useEffect(() => {
     if (text !== undefined) return;
     let cancelled = false;
-    fetch(`${API_BASE_URL}/twin/file-content?filePath=${encodeURIComponent(file)}${committed ? '&version=head' : ''}`, { credentials: 'include' })
+    serverFetch(`${API_BASE_URL}/twin/file-content?filePath=${encodeURIComponent(file)}${committed ? '&version=head' : ''}`, { credentials: 'include' })
       .then((response) => response.json())
       .then((json) => {
         if (!cancelled) setLoaded(json.success && !json.data.binary ? { key, text: json.data.content } : { key, error: json.message || `${file} is a binary file.` });

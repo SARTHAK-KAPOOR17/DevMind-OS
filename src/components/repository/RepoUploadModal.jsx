@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Globe, Lock, Search } from 'lucide-react';
 import { API_BASE_URL, BACKEND_URL } from '../../config/apiConfig';
+import { serverFetch } from '../../services/server';
 import { useAuth } from '../../context/AuthContext';
 import { useRepositoryContext } from '../../context/RepositoryContext';
 import { Button } from '../ui/Button';
@@ -28,7 +29,7 @@ export const RepoUploadModal = ({ isOpen, onClose }) => {
     if (!isOpen || !userId) return;
     let cancelled = false;
     setRepos([]);
-    fetch(`${API_BASE_URL}/github/repos`, { credentials: 'include' })
+    serverFetch(`${API_BASE_URL}/github/repos`, { credentials: 'include' })
       .then((response) => response.json())
       .then((json) => !cancelled && Array.isArray(json.data) && setRepos(json.data))
       .catch(() => {});

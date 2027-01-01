@@ -11,6 +11,7 @@ import { AskPage } from './pages/AskPage';
 import { ChangeSimulatorPage } from './pages/ChangeSimulatorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AppLayout } from './components/layout/AppLayout';
+import { ServerStarting } from './components/layout/ServerStarting';
 
 export function App() {
   return (
@@ -40,6 +41,7 @@ export function App() {
               {/* 404 Catch-All */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            <ServerStarting />
           </RepositoryProvider>
         </ThemeProvider>
       </AuthProvider>

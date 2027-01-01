@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Code, Download, HelpCircle, Zap } from 'lucide-react';
 import { useRepositoryContext } from '../context/RepositoryContext';
 import { API_BASE_URL } from '../config/apiConfig';
+import { serverFetch } from '../services/server';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { WhyScoreModal } from '../components/intelligence/WhyScoreModal';
@@ -59,7 +60,7 @@ export const ChangeSimulatorPage = () => {
     setSelectedId(null);
     setIsSimulating(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/twin/simulate`, {
+      const response = await serverFetch(`${API_BASE_URL}/twin/simulate`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

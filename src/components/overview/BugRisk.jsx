@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE_URL } from '../../config/apiConfig';
+import { serverFetch } from '../../services/server';
 import { plural, simulatorLink, timeAgo } from '../../utils/format';
 import { FilePath, Panel, PanelTitle, TEXT_LINK } from './shared';
 
@@ -32,7 +33,7 @@ function useBugRisk({ isSample, fullName, scannedAt }) {
       isAsking = true;
       let wait = LATER;
       try {
-        const response = await fetch(`${API_BASE_URL}/bug-risk`, { credentials: 'include', signal: controller.signal });
+        const response = await serverFetch(`${API_BASE_URL}/bug-risk`, { credentials: 'include', signal: controller.signal });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const { data: next } = await response.json();
         // Another tab may have opened another project, or scanned this one again.

@@ -3,17 +3,20 @@ import { Badge } from '../ui/Badge';
 import { X, Mail, Terminal, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { BACKEND_URL } from '../../config/apiConfig';
+import { serverReady } from '../../services/server';
 
 export const AuthModal = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
 
   if (!isOpen) return null;
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
+    await serverReady();
     window.location.href = `${BACKEND_URL}/auth/google`;
   };
 
-  const handleGithubLogin = () => {
+  const handleGithubLogin = async () => {
+    await serverReady();
     window.location.href = `${BACKEND_URL}/auth/github`;
   };
 

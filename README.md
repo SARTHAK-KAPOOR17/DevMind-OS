@@ -124,7 +124,7 @@ The website runs on [Vercel](https://vercel.com) and passes API calls on to the 
 
 If Render does not let you create a Blueprint, create a Web Service instead: root directory `server`, Docker, health check path `/health`, and the values from `render.yaml` as environment variables.
 
-On Render's free plan the server sleeps after 15 minutes without visitors, so the next visit takes a while. Downloaded projects are lost then and have to be scanned again. Only small projects fit in its memory.
+On Render's free plan the server sleeps after 15 minutes without visitors. The next visitor sees “The server is starting” for up to a minute, and the page then continues by itself. Downloaded projects are lost then and have to be scanned again. Only small projects fit in its memory.
 
 ## How it works
 
@@ -252,6 +252,7 @@ The main endpoints. They answer for the open project of the account, or for the 
 
 ```bash
 npm run lint
+npm test
 npm --prefix server run test:impact
 npm --prefix server run test:overview
 npm --prefix server run test:bugrisk

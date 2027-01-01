@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { BACKEND_URL, API_BASE_URL, checkBackendHealth } from '../config/apiConfig';
+import { serverFetch, serverReady } from '../services/server';
 import { useAuth } from './AuthContext';
 
 const RepositoryContext = createContext(undefined);
@@ -38,7 +39,7 @@ export const RepositoryProvider = ({ children }) => {
 
   const refreshActiveRepo = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/github/active-repo`, { credentials: 'include' });
+      const res = await serverFetch(`${API_BASE_URL}/github/active-repo`, { credentials: 'include' });
       const json = await res.json();
       if (!res.ok) throw new Error(json.message);
       if (accountRef.current !== userId) return;
@@ -53,7 +54,7 @@ export const RepositoryProvider = ({ children }) => {
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/history`, { credentials: 'include' });
+      const res = await serverFetch(`${API_BASE_URL}/history`, { credentials: 'include' });
       const json = await res.json();
       if (res.ok && Array.isArray(json.data) && accountRef.current === userId) setHistory(json.data);
     } catch (err) {
@@ -64,7 +65,7 @@ export const RepositoryProvider = ({ children }) => {
   }, [userId]);
 
   const selectRepoFromHistory = useCallback(async (id) => {
-    const res = await fetch(`${API_BASE_URL}/history/select/${id}`, { method: 'POST', credentials: 'include' }).catch(() => null);
+    const res = await serverFetch(`${API_BASE_URL}/history/select/${id}`, { method: 'POST', credentials: 'include' }).catch(() => null);
     const json = await res?.json().catch(() => null);
     if (res?.ok && json?.data) {
       setCurrentRepo(json.data);
@@ -76,7 +77,7 @@ export const RepositoryProvider = ({ children }) => {
 
   /** Follows the scan of this account until it ends. */
   const checkScan = useCallback(async () => {
-    const res = await fetch(`${API_BASE_URL}/github/debug-state`, { credentials: 'include' }).catch(() => null);
+    const res = await serverFetch(`${API_BASE_URL}/github/debug-state`, { credentials: 'include' }).catch(() => null);
     const state = (await res?.json().catch(() => null))?.data;
     if (!state || accountRef.current !== userId) return;
     if (state.failed) {
@@ -113,10 +114,11 @@ export const RepositoryProvider = ({ children }) => {
     setScanProgress(3);
     setCurrentStageText('Contacting the server');
     try {
+      await serverReady();
       if (!(await checkBackendHealth(6, 400))) {
         throw new Error(`The DevMind OS server at ${BACKEND_URL} is not answering. Start it and try again.`);
       }
-      const res = await fetch(`${API_BASE_URL}/github/select-repo`, {
+      const res = await serverFetch(`${API_BASE_URL}/github/select-repo`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -145,7 +147,7 @@ export const RepositoryProvider = ({ children }) => {
     if (userId) {
       loadHistory();
       // A scan that was running when the page was reloaded.
-      fetch(`${API_BASE_URL}/github/debug-state`, { credentials: 'include' })
+      serverFetch(`${API_BASE_URL}/github/debug-state`, { credentials: 'include' })
         .then((res) => res.json())
         .then(({ data }) => {
           if (data.currentStageNumber > 0 && !data.finished && !data.failed && accountRef.current === userId) setIsScanning(true);

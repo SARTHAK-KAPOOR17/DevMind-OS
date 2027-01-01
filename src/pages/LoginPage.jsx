@@ -18,6 +18,7 @@ import {
   Lock as LockIcon,
 } from 'lucide-react';
 import { BACKEND_URL } from '../config/apiConfig';
+import { serverReady } from '../services/server';
 
 /** Why a Google/GitHub sign-in came back without a session. The codes are set by the server. */
 const oauthErrorMessage = (code, provider) => {
@@ -66,11 +67,13 @@ export const LoginPage = ({ startWithSignUp = false }) => {
     setError('');
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
+    await serverReady();
     window.location.href = `${BACKEND_URL}/auth/google`;
   };
 
-  const handleGithubLogin = () => {
+  const handleGithubLogin = async () => {
+    await serverReady();
     window.location.href = `${BACKEND_URL}/auth/github`;
   };
 

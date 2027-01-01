@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { FileCode, FileX2, RotateCcw, Zap } from 'lucide-react';
 import { API_BASE_URL } from '../../config/apiConfig';
+import { serverFetch } from '../../services/server';
 import { Card } from '../ui/Card';
 import { describeEdit, diffRows } from '../../utils/lineDiff';
 import { DiffView } from './DiffView';
@@ -12,7 +13,7 @@ const EDITOR_LINES = 22;
 
 /** Text of a repository file with Unix line ends, and whether it is text at all. */
 async function readSource(file) {
-  const response = await fetch(`${API_BASE_URL}/twin/file-content?filePath=${encodeURIComponent(file)}`, { credentials: 'include' });
+  const response = await serverFetch(`${API_BASE_URL}/twin/file-content?filePath=${encodeURIComponent(file)}`, { credentials: 'include' });
   const json = await response.json();
   if (!json.success) throw new Error(json.message);
   return { text: json.data.content.replace(/\r\n?/g, '\n'), isBinary: Boolean(json.data.binary) };
@@ -58,7 +59,7 @@ export const ChangeInputPanel = ({ isSimulating, initialFile, onSimulate, onRese
     let cancelled = false;
     const loadFiles = async () => {
       try {
-        const json = await (await fetch(`${API_BASE_URL}/twin/files`, { credentials: 'include' })).json();
+        const json = await (await serverFetch(`${API_BASE_URL}/twin/files`, { credentials: 'include' })).json();
         if (!json.success) throw new Error(json.message);
         if (cancelled) return;
         setFiles(json.data.files);

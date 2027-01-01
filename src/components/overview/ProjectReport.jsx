@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Plus, X } from 'lucide-react';
 import { API_BASE_URL } from '../../config/apiConfig';
+import { serverFetch } from '../../services/server';
 import { useRepositoryContext } from '../../context/RepositoryContext';
 import { RepoUploadModal } from '../repository/RepoUploadModal';
 import { ScanStatus } from './ScanStatus';
@@ -19,7 +20,7 @@ export const ProjectReport = ({ name, children }) => {
     setFailure(null);
     setOverview(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/overview`, { credentials: 'include', signal });
+      const response = await serverFetch(`${API_BASE_URL}/overview`, { credentials: 'include', signal });
       const json = await response.json();
       if (response.ok) setOverview(json.data);
       else setFailure({ message: json.message, needsScan: response.status === 409 });

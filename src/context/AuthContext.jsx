@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { workspaces as defaultWorkspaces } from '../data/mockData';
 import { BACKEND_URL } from '../config/apiConfig';
+import { serverFetch } from '../services/server';
 
 const AuthContext = createContext(undefined);
 
@@ -9,7 +10,7 @@ const UNREACHABLE = 'Cannot reach the DevMind OS server. Check that the backend 
 const authRequest = async (path, body) => {
   let response;
   try {
-    response = await fetch(`${BACKEND_URL}/auth/${path}`, {
+    response = await serverFetch(`${BACKEND_URL}/auth/${path}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -39,7 +40,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('devmind_user');
 
     let cancelled = false;
-    fetch(`${BACKEND_URL}/auth/me`, { credentials: 'include' })
+    serverFetch(`${BACKEND_URL}/auth/me`, { credentials: 'include' })
       .then((response) => (response.ok ? response.json() : null))
       .then((json) => {
         // Keep an account that signed in while this was still on its way.

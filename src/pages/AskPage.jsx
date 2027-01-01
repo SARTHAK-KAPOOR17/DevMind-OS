@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../config/apiConfig';
+import { serverFetch } from '../services/server';
 import { useRepositoryContext } from '../context/RepositoryContext';
 import { Answer } from '../components/ask/Answer';
 import { PRIMARY, Panel, SECONDARY, Switch } from '../components/overview/shared';
@@ -30,7 +31,7 @@ const historyOf = (results) =>
     .map(({ question, understoodAs, answer }) => ({ question: understoodAs ?? question, answer: answer.slice(0, 4000) }));
 
 const request = async (options) => {
-  const response = await fetch(`${API_BASE_URL}/ask`, { credentials: 'include', ...options }).catch(() => {
+  const response = await serverFetch(`${API_BASE_URL}/ask`, { credentials: 'include', ...options }).catch(() => {
     throw new Error('The DevMind OS server is not answering. Check that it is running, then try again.');
   });
   const json = await response.json().catch(() => ({}));

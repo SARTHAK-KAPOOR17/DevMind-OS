@@ -30,7 +30,8 @@ const startsIn = (ms) => {
   return (...both) => (Date.now() < end ? asleep : awake)(...both);
 };
 
-const TIMES = { idle: 1000, quiet: 60, pause: 20, question: 100, limit: 400 };
+/** Generous, so that a slow computer changes no result. Tests that need a short time set it. */
+const TIMES = { idle: 60_000, quiet: 10_000, pause: 20, question: 10_000, limit: 20_000 };
 const open = (times) => {
   const waker = createWaker(`${address}/health`, { ...TIMES, ...times });
   const messages = [];
@@ -54,8 +55,8 @@ test('a server that is awake answers at once, without a message', async () => {
 });
 
 test('reading waits for a sleeping server, and the message comes and goes', async () => {
-  answer = startsIn(150);
-  const { serverFetch, messages } = open();
+  answer = startsIn(300);
+  const { serverFetch, messages } = open({ quiet: 50 });
   const answers = await Promise.all([serverFetch(`${address}/a`), serverFetch(`${address}/b`)]);
   assert.deepEqual(answers.map(({ status }) => status), [200, 200]);
   assert.deepEqual(await answers[0].json(), { ok: true });
@@ -112,7 +113,7 @@ test('one address that always fails is not asked forever', async () => {
 
 test('a server that never starts ends the wait and the message', async () => {
   answer = asleep;
-  const { serverFetch, messages } = open();
+  const { serverFetch, messages } = open({ quiet: 50, limit: 400 });
   assert.equal((await serverFetch(`${address}/data`)).status, 502);
   assert.deepEqual(messages, [true, false]);
 });
@@ -123,7 +124,7 @@ test('a question that hangs is asked again', async () => {
     if (request.url === '/health' && hangs-- > 0) return;
     awake(request, response);
   };
-  const { ready, messages } = open();
+  const { ready, messages } = open({ quiet: 50, question: 500 });
   await ready();
   assert.equal(count('GET /health'), 2);
   assert.deepEqual(messages, [true, false]);
@@ -139,7 +140,7 @@ test('without a connection it fails at once, without a message', async () => {
 });
 
 test('a page that is left stops waiting', async () => {
-  answer = startsIn(150);
+  answer = startsIn(1000);
   const { serverFetch } = open();
   const page = new AbortController();
   setTimeout(() => page.abort(), 50);

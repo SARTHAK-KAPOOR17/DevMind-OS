@@ -21,6 +21,7 @@ export const FileInspectionModal = ({
 
   useEffect(() => {
     if (filePath && isOpen) {
+      setData(null);
       setIsLoading(true);
       fetch(`${API_BASE_URL}/intelligence/file-inspection?filePath=${encodeURIComponent(filePath)}`, { credentials: 'include' })
         .then((res) => res.json())

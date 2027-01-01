@@ -5,8 +5,9 @@ import { useRepositoryContext } from '../context/RepositoryContext';
 import { Answer } from '../components/ask/Answer';
 import { PRIMARY, Panel, SECONDARY, Switch } from '../components/overview/shared';
 
-const SAMPLE_QUESTIONS = ['What happens when someone places an order?', 'How is the delivery price worked out?', 'How do we check that a user is signed in?'];
-const QUESTIONS = ['How do I run this project?', 'How does signing in work?', 'Where is the data stored?', 'How are errors handled?'];
+const REPORT = 'Explain everything about this project';
+const SAMPLE_QUESTIONS = [REPORT, 'What happens when someone places an order?', 'What happens if I delete orderService.ts?', 'How is the delivery price worked out?', 'How do we check that a user is signed in?'];
+const QUESTIONS = [REPORT, 'How do I run this project?', 'How does signing in work?', 'Where is the data stored?', 'How are errors handled?'];
 const MODES = [
   { id: 'answer', label: 'AI answer' },
   { id: 'search', label: 'Search only' },
@@ -22,10 +23,13 @@ const readMode = (project) => {
   }
 };
 
+/** What a follow-up can refer to. */
+const isAboutCode = ({ kind }) => kind === 'question' || kind === 'change';
+
 /** The last two answered questions, oldest first, so that "and where is it called?" can be understood. */
 const historyOf = (results) =>
   results
-    .filter((result) => result.answer)
+    .filter((result) => result.answer && isAboutCode(result))
     .slice(0, 2)
     .reverse()
     .map(({ question, understoodAs, answer }) => ({ question: understoodAs ?? question, answer: answer.slice(0, 4000) }));
@@ -86,13 +90,15 @@ const AskProject = () => {
     const asked = text.trim();
     if (!asked || waitingFor) return;
     setFailure(null);
-    if (!how) {
-      setNeedsChoice(asked);
-      return;
-    }
+    setNeedsChoice(null);
     setWaitingFor(asked);
     try {
+      // Before the choice only this server looks at the message. It answers small talk without one.
       const result = await request({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: asked, write: how === 'answer', history: historyOf(results) }) });
+      if (!how && result.kind !== 'chat') {
+        setNeedsChoice(asked);
+        return;
+      }
       setResults((current) => [{ ...result, id: Date.now() }, ...current]);
       setQuestion('');
     } catch (error) {
@@ -136,16 +142,16 @@ const AskProject = () => {
               onChange={(event) => setQuestion(event.target.value)}
               maxLength={500}
               autoComplete="off"
-              placeholder={mode === 'answer' && results.some((result) => result.answer) ? 'Ask a follow-up or something new' : examples[0]}
+              placeholder={mode === 'answer' && results.some((result) => result.answer && isAboutCode(result)) ? 'Ask a follow-up or something new' : examples[1]}
               className="min-w-0 flex-1 rounded-xl border border-white/15 bg-void-950 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan"
             />
-            <button type="submit" disabled={!status || Boolean(waitingFor) || question.trim().length < 3} className={`${PRIMARY} justify-center disabled:cursor-not-allowed disabled:opacity-50`}>
+            <button type="submit" disabled={!status || Boolean(waitingFor) || question.trim().length < 2} className={`${PRIMARY} justify-center disabled:cursor-not-allowed disabled:opacity-50`}>
               {waitingFor ? 'Looking…' : 'Ask'}
             </button>
           </div>
         </form>
 
-        {results.length === 0 && !needsChoice && (
+        {results.every((result) => result.kind === 'chat') && !needsChoice && (
           <ul className="mt-4 flex flex-wrap gap-2" aria-label="Example questions">
             {examples.map((example) => (
               <li key={example}>
@@ -198,7 +204,7 @@ const AskProject = () => {
         )}
         {waitingFor && <p className="text-sm text-slate-300">Reading the code to answer “{waitingFor}”…</p>}
         {results.map((result) => (
-          <Answer key={result.id} result={result} />
+          <Answer key={result.id} result={result} onAsk={ask} />
         ))}
       </div>
     </div>

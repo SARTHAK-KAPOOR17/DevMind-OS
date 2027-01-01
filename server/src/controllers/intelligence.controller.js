@@ -1,6 +1,7 @@
 import { RepoScanner } from '../intelligence/scanner/repoScanner.js';
 import { DependencyAnalyzer } from '../intelligence/detector/dependencyAnalyzer.js';
 import { ArchClassifier } from '../intelligence/architecture/archClassifier.js';
+import { plural } from '../overview/format.js';
 import { AstParser } from '../intelligence/ast/astParser.js';
 import { AIRadarEngine } from '../intelligence/radar/aiRadarEngine.js';
 import { GithubIngestionService, SCAN_RUNNING } from '../services/githubIngestionService.js';
@@ -229,14 +230,9 @@ export class IntelligenceController {
 
       const graph = await inCodeProcess('twinGraph', [targetDir]);
 
-      let matchedNode = graph.nodes.find((n) => n.id === filePathQuery || n.path === filePathQuery || n.label.toLowerCase() === (filePathQuery || '').toLowerCase());
-      if (!matchedNode && graph.nodes.length > 0) {
-        matchedNode = graph.nodes[0];
-      }
-
-      if (!matchedNode) {
-        throw new ApiError(404, `File inspection data unavailable for ${filePathQuery}`);
-      }
+      const wanted = String(filePathQuery ?? '');
+      const matchedNode = graph.nodes.find((n) => n.id === wanted || n.path === wanted) ?? graph.nodes.find((n) => n.label.toLowerCase() === wanted.toLowerCase());
+      if (!matchedNode) throw new ApiError(404, `${wanted || 'This file'} is not part of this project.`);
 
       const responsibilities = [];
       if (matchedNode.category === 'api') responsibilities.push('REST API Routing & Request Handling');
@@ -255,7 +251,7 @@ export class IntelligenceController {
           dependenciesCount: matchedNode.dependenciesCount,
           dependentsCount: matchedNode.dependentsCount,
           responsibilities: responsibilities.length > 0 ? responsibilities : ['Modular Application Logic'],
-          whyItMatters: `This file has elevated complexity (${matchedNode.complexity}) and a code footprint of ${matchedNode.linesOfCode} LOC relative to other scanned repository files. It is imported by ${matchedNode.dependentsCount} downstream modules.`,
+          whyItMatters: `This file has ${plural(matchedNode.linesOfCode, 'line')} and a complexity of ${matchedNode.complexity}. ${matchedNode.dependentsCount === 0 ? 'No other file uses it' : `${plural(matchedNode.dependentsCount, 'file')} ${matchedNode.dependentsCount === 1 ? 'uses' : 'use'} it`}, and it uses ${plural(matchedNode.dependenciesCount, 'file')}.`,
           dependencies: matchedNode.dependencies,
           dependents: matchedNode.dependents,
           functions: matchedNode.functions,

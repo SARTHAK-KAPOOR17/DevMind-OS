@@ -9,7 +9,8 @@ const TASKS = {
   /** Stages 5 to 7 of a scan. Only the analysis and the numbers go back, no file contents. */
   async analyze([input], report) {
     const { RepoScanner } = await import('../intelligence/scanner/repoScanner.js');
-    const { buildAnalysis, countSymbols } = await import('../services/repositoryAnalysis.js');
+    const { buildAnalysis } = await import('../services/repositoryAnalysis.js');
+    const { countSymbols } = await import('../services/codeParts.js');
     const scanResult = RepoScanner.scanDirectory(input.scratchDir);
     const { totalFiles, totalFolders, totalLOC } = scanResult;
     const scan = { totalFiles, totalFolders, totalLOC };
@@ -21,6 +22,7 @@ const TASKS = {
   },
   sample: async ([directory]) => (await import('../services/sampleAnalysis.js')).buildSample(directory),
   overview: async ([root, project]) => (await import('../overview/buildOverview.js')).buildOverview(root, project),
+  reportFacts: async ([root]) => (await import('../ask/report.js')).factsOf(root),
   fileChanges: async ([changes, root, mode]) => (await impact()).analyzeFileChanges(changes, root, mode),
   changeRequest: async ([input, root]) => (await impact()).analyzeChangeRequest(input, root),
   async connections([root, found, limit]) {
@@ -28,6 +30,7 @@ const TASKS = {
     const { connectedPassages } = await import('../ask/connections.js');
     return connectedPassages(root, passagesOf(root), found, limit);
   },
+  changeFacts: async ([change, root]) => (await import('../ask/changeFacts.js')).changeFacts(change, root),
   twinGraph: async ([root]) => (await import('../twin/twinGraph.js')).TwinGraphGenerator.generateGraph(root),
 };
 

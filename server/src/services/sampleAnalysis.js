@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { RepoScanner } from '../intelligence/scanner/repoScanner.js';
 import { SAMPLE_FILES, SAMPLE_NAME, sampleHistory } from '../overview/sampleProject.js';
-import { buildAnalysis, countSymbols } from './repositoryAnalysis.js';
+import { countSymbols } from './codeParts.js';
+import { buildAnalysis } from './repositoryAnalysis.js';
 
 export const SAMPLE_DIRECTORY = path.resolve(process.cwd(), 'scratch', 'sample-project');
 /** The Docker image brings the finished analysis (prepareSample.js). Without it, the first visitor waits for it. */

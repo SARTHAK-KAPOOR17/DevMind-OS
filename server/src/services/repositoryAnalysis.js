@@ -1,47 +1,9 @@
-import { AstParser } from '../intelligence/ast/astParser.js';
 import { DependencyAnalyzer } from '../intelligence/detector/dependencyAnalyzer.js';
 import { StackDetector } from '../intelligence/detector/stackDetector.js';
 import { SecretScanner } from '../intelligence/security/secretScanner.js';
 import { AISummaryGenerator } from '../intelligence/aiSummaryGenerator.js';
 import { buildOverview } from '../overview/buildOverview.js';
 import { logger } from '../utils/logger.js';
-
-export function countSymbols(files) {
-  const counts = {
-    functionsCount: 0,
-    classesCount: 0,
-    interfacesCount: 0,
-    componentsCount: 0,
-    routesCount: 0,
-    modelsCount: 0,
-    controllersCount: 0,
-    servicesCount: 0,
-    middlewareCount: 0,
-    hooksCount: 0,
-    socketEventsCount: 0,
-    importsCount: 0,
-    exportsCount: 0,
-    astSymbolsCount: 0,
-  };
-  for (const file of files) {
-    const ast = AstParser.parseFile(file.absolutePath);
-    counts.functionsCount += ast.functions.length;
-    counts.classesCount += ast.classes.length;
-    counts.interfacesCount += ast.symbols.filter((s) => s.kind === 'interface').length;
-    counts.componentsCount += ast.components.length;
-    counts.routesCount += ast.routes.length;
-    counts.modelsCount += ast.models.length;
-    counts.controllersCount += ast.controllers.length;
-    counts.servicesCount += ast.services.length;
-    counts.middlewareCount += ast.middleware.length;
-    counts.hooksCount += ast.hooks.length;
-    counts.socketEventsCount += ast.socketEvents.length;
-    counts.importsCount += ast.imports.length;
-    counts.exportsCount += ast.exports.length;
-    counts.astSymbolsCount += ast.symbols.length;
-  }
-  return counts;
-}
 
 /** Everything the app knows about a project. Scanned projects and the sample both go through here. */
 export function buildAnalysis(input) {

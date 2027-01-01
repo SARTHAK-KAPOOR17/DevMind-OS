@@ -88,7 +88,7 @@ export async function answerQuestion(chunks, question, { root = null, write = tr
 const asSource = ({ file, start, end, name, text, link }, index) => ({ number: index + 1, file, start, end, name, text, link: link ?? null });
 
 /** "And where is it called?" means nothing to a search; this puts in what "it" is. */
-async function standalone(question, history) {
+export async function standalone(question, history) {
   const prompt = `${history.map((turn) => `Question: ${turn.question}\nAnswer: ${turn.answer}`).join('\n\n')}\n\nNew question: ${question}`;
   try {
     const { value } = await generateJson({ system: REWRITE, prompt, schema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] }, maxTokens: 300 });

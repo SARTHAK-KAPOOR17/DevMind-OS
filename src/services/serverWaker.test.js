@@ -118,6 +118,31 @@ test('a server that never starts ends the wait and the message', async () => {
   assert.deepEqual(messages, [true, false]);
 });
 
+test('the message stays until the data is there, not only until the server is awake', async () => {
+  const end = Date.now() + 200;
+  answer = (request, response) => {
+    if (Date.now() < end) asleep(request, response);
+    else if (request.url === '/health') awake(request, response);
+    else setTimeout(awake, 300, request, response);
+  };
+  const { serverFetch, ready, isStarting, messages } = open({ quiet: 50 });
+  const page = serverFetch(`${address}/data`);
+  await ready();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(isStarting(), true);
+  assert.equal((await page).status, 200);
+  assert.deepEqual(messages, [true, false]);
+});
+
+test('a slow answer of a server that is awake brings no message', async () => {
+  answer = (request, response) => (request.url === '/health' ? awake(request, response) : setTimeout(awake, 200, request, response));
+  const { serverFetch, messages } = open({ quiet: 150 });
+  await serverFetch(`${address}/warm-up`);
+  messages.length = 0;
+  assert.equal((await serverFetch(`${address}/data`)).status, 200);
+  assert.deepEqual(messages, []);
+});
+
 test('a question that hangs is asked again', async () => {
   let hangs = 1;
   answer = (request, response) => {

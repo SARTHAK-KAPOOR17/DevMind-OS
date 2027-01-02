@@ -200,7 +200,7 @@ What it cannot do: it gives an order, not a prediction for a single file. It fav
 
 ### Built with
 
-- **Website:** React 19, Vite 8, Tailwind CSS 4, Framer Motion, Socket.IO
+- **Website:** React 19, Vite 8, Tailwind CSS 4, Framer Motion, three.js, Socket.IO
 - **Server:** Node.js, Express 4, Prisma 5, PostgreSQL, Passport, Socket.IO
 - **Code analysis:** TypeScript compiler API, Babel, own readers for Python and Prisma
 - **AI:** Google Gemini

@@ -198,7 +198,7 @@ export class AuthService {
     if (!payload.sessionId) return null;
     const session = await prisma.session.findUnique({ where: { id: payload.sessionId }, include: { user: true } });
     if (!session || session.isRevoked || session.expiresAt < new Date() || session.userId !== payload.userId) return null;
-    // The one place a stored GitHub token is opened.
+    // Opened here for everything a request does. Searches for bugs that go on after a restart open it themselves.
     return { ...session.user, githubToken: openToken(session.user.githubToken) };
   }
 

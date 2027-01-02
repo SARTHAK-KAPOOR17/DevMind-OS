@@ -10,8 +10,9 @@ class SocketService {
     if (!this.socket) {
       this.socket = io(SOCKET_URL, {
         autoConnect: true,
+        // The sign-in cookie says whose events to send.
+        withCredentials: true,
         reconnection: true,
-        reconnectionAttempts: 5,
         reconnectionDelay: 1000,
       });
 
@@ -19,12 +20,20 @@ class SocketService {
         console.log('[DevMind OS Telemetry] Socket.IO Connected:', this.socket?.id);
       });
 
-      this.socket.on('disconnect', () => {
+      this.socket.on('disconnect', (reason) => {
         console.log('[DevMind OS Telemetry] Socket.IO Disconnected');
+        // The server ends a socket whose sign-in ran out. It does not come back by itself.
+        if (reason === 'io server disconnect') this.renew();
       });
     }
 
     return this.socket;
+  }
+
+  /** Renews the sign-in if it can be, then connects again. */
+  async renew() {
+    await fetch(`${BACKEND_URL}/auth/me`, { credentials: 'include' }).catch(() => {});
+    this.socket?.disconnect().connect();
   }
 
   disconnect() {
@@ -32,14 +41,6 @@ class SocketService {
       this.socket.disconnect();
       this.socket = null;
     }
-  }
-
-  joinProject(projectId) {
-    this.connect().emit('join_project', projectId);
-  }
-
-  joinRepoScan(repositoryId) {
-    this.connect().emit('join_repo_scan', repositoryId);
   }
 
   askReasoningQuestion(question, repositoryId) {

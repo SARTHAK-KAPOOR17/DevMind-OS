@@ -1,5 +1,7 @@
 import { randomBytes } from 'crypto';
+import jwt from 'jsonwebtoken';
 import passport from 'passport';
+import { endSession } from '../live/events.js';
 import { AuthService, OAuthSignInError, toPublicUser } from '../services/auth.service.js';
 import { isOAuthConfigured } from '../config/passport.js';
 import { clearAuthCookies, readAccessToken, readRefreshToken, setAuthCookies } from '../utils/authCookies.js';
@@ -121,7 +123,10 @@ export class AuthController {
     // Cleared first, so this browser is signed out even if the database cannot be reached.
     clearAuthCookies(res);
     try {
-      await AuthService.logout(readRefreshToken(req));
+      const refreshToken = readRefreshToken(req);
+      await AuthService.logout(refreshToken);
+      const sessionId = jwt.decode(refreshToken ?? '')?.sessionId;
+      if (sessionId) endSession(sessionId);
       res.status(200).json({ success: true, message: 'Logged out successfully' });
     } catch (error) {
       next(error);

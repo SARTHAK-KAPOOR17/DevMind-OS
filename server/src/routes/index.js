@@ -14,6 +14,8 @@ import historyRoutes from './history.routes.js';
 import overviewRoutes from './overview.routes.js';
 import askRoutes from './ask.routes.js';
 import bugRiskRoutes from './bugRisk.routes.js';
+import bugFinderRoutes from './bugFinder.routes.js';
+import { BugFinderController } from '../controllers/bugFinder.controller.js';
 import { optionalAuthenticateJwt } from '../middleware/auth.middleware.js';
 import { withActiveProject } from '../services/activeProject.js';
 
@@ -36,5 +38,7 @@ router.use('/history', optionalAuthenticateJwt, historyRoutes);
 router.use('/overview', aboutProject, overviewRoutes);
 router.use('/ask', aboutProject, askRoutes);
 router.use('/bug-risk', aboutProject, bugRiskRoutes);
+router.get('/bugs/available', BugFinderController.isAvailable);
+router.use('/bugs', aboutProject, bugFinderRoutes);
 
 export default router;

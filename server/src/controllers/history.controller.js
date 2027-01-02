@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { bugFinder } from '../bugFinder/runner.js';
 import { inTurn } from '../bugRisk/liveHistory.js';
 import { prisma } from '../config/database.js';
 import { forgetOpenProject, setOpenProject } from '../services/activeProject.js';
@@ -87,6 +88,7 @@ export class HistoryController {
         return res.status(404).json({ success: false, error: 'History record not found' });
       }
       forgetOpenProject(req.user.id, req.params.id);
+      bugFinder.stop(req.user.id, req.params.id);
       if (row) await removeFiles(req.user.id, row);
       return res.json({ success: true, message: 'History record deleted' });
     } catch (err) {

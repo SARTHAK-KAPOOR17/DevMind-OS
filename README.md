@@ -8,7 +8,7 @@
 
 DevMind OS helps you understand a codebase. Connect a GitHub repository and it reads the code, grades its health, draws its architecture, shows what a change would break, and answers questions with the files and lines behind each answer.
 
-You can try it without an account: the app opens with a built-in sample project, a small bookshop.
+**Try it online: [devmind-os.vercel.app](https://devmind-os.vercel.app)**. You need no account: the app opens with a built-in sample project, a small bookshop. The server sleeps when nobody visits, so the first page can take about half a minute.
 
 **Contents:** [Features](#features) · [Quick start](#quick-start) · [Settings](#settings) · [Deploy online](#deploy-online-vercel-and-render) · [How it works](#how-it-works) · [Monitoring](#monitoring) · [API](#api) · [Tests](#tests) · [CI/CD](#cicd) · [Project structure](#project-structure)
 
@@ -20,6 +20,7 @@ You can try it without an account: the app opens with a built-in sample project,
 | **Change Simulator** | Shows what a change would affect before you make it: files, functions, API routes and tests, directly and indirectly, with a risk score. The change can be an edit, a deleted file, uncommitted Git changes or a description. The report can be downloaded. |
 | **Architecture** | Draws the project from its code: folders and what they depend on, data models, screens, endpoints, live messages and the settings it needs. |
 | **Ask** | Answers questions about the project in plain language and names the source of every statement. Understands follow-up questions, and says so when the code has no answer. “What happens if I delete orderService.ts?” lists the affected files from the change simulator. “Explain everything about this project” gives a full report: how to run it, its structure, screens, endpoints, data and health. |
+| **Bugs** (experimental, off by default) | Looks for possible bugs in the files most likely to need a fix, and shows for each one the line, how it happens, what it would affect and a suggested fix. It asks first, because it sends code to Google Gemini, then starts by itself after each scan. It shows only what AI models of two sizes found independently and a further check confirmed, so it misses most bugs, and some reports are wrong. |
 
 **Languages:** the dependency graph covers JavaScript, TypeScript, Python and Prisma schemas. Ask also searches code in other languages and documentation.
 
@@ -96,6 +97,7 @@ All settings are in `server/.env`. [`server/.env.example`](server/.env.example) 
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` | For GitHub sign-in | GitHub OAuth app |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | For Google sign-in | Google OAuth client |
 | `ML_SERVICE_URL` | No | Address of the Python service with the larger bug-risk model. Without it, the small model ranks |
+| `BUG_FINDER` | No | `on` adds the experimental [Bugs page](#bug-finder-experimental). Off when empty |
 | `METRICS_PORT` | No | Port where Prometheus reads the numbers for [monitoring](#monitoring). Off when empty. Docker sets it |
 | `TRUST_PROXY` | Only behind a proxy | Number of proxies in front of the server, so that rate limits count visitors. Docker sets it |
 | `WEBSITE_SECRET` | Only [online](#deploy-online-vercel-and-render) | Secret that the website adds to the requests it passes on. Once set, the server answers nobody else |
@@ -190,11 +192,33 @@ The Overview ranks source files by how likely a bug fix is to touch them in the 
 
 What it cannot do: it gives an order, not a prediction for a single file. It favours large files that change often, so it does not save reading time per line, and its lead over the simple formula is small. Bug fixes are recognised by the first line of the commit message, which is sometimes wrong. A project needs six months of history with 30 commits, 20 source files and 5 bug fixes.
 
+### Bug finder (experimental)
+
+It is off by default: the server needs `BUG_FINDER=on`, and then somebody has to allow it for a project. It shows few bugs and misses most.
+
+1. **Choose:** the bug-risk model picks 8 files. Without enough history, the largest ones are taken.
+2. **Read:** each file is cut into parts of at most about 200 lines on function borders, with passwords and keys hidden. The code that calls a part or is called by it goes along.
+3. **Find:** two small Gemini models, each with time to think, search every part on their own: `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` with a more thorough instruction. Reports that do not quote a real line are dropped. Two reports at most two lines apart with the same kind, or on the same line, count as one.
+4. **Check:** a further request tries to disprove each report and says where the input comes from and how likely it is. What both found needs one check; what one found must hold for the other model and then for its own. Anything refuted, unclear or contrived is dropped.
+5. **Second look:** where something is left, a larger Gemini model searches the whole file without being told what was found. Only what it reports too goes on. A last check sees the file and the places elsewhere that use the same names, and must name the strongest reason against each report. Only what it calls real is shown.
+6. **Impact:** the dependency graph says which files, API routes and screens depend on the code. Severity follows from that and the kind of bug.
+
+Parts that did not change are not sent again. One check covers at most 30 parts, the first of every file in turn, and the next one continues; it can take half an hour. A part costs 2 requests, plus 1 or 2 for each report; up to four parts share the 1 or 2 requests to a larger model. The free tier allows about 20 requests a day for each of the five larger models, and they are often busy. When all are, the check ends and is tried again later. An account sends at most 200 requests a day. At that limit, or the daily limit of the free tier, the search pauses and goes on by itself. When only one of the two models is out for the day, the other one goes on, and the unfinished parts wait with its answers. Each bug arrives over Socket.IO as soon as the last check confirms it, only to the account it belongs to.
+
+**How good it is:** not good enough to rely on, which is why it is off. It was tested once, on 54 real bugs from 19 open-source projects that were not used while building it. Every report was read against the code and the later fix by an AI assistant (Claude); doubtful ones count as wrong.
+
+| | Bug finder | One plain request to `gemini-3.5-flash-lite` | Goal set before the test |
+| :--- | ---: | ---: | ---: |
+| Real bugs found | 7 of 54 (13%) | 6 of 54 (11%) | 1 in 3 |
+| Reports that were right | 14 of 25 (56%) | 13 of 60 (22%) | 2 in 3 |
+
+Found means a report at most 5 lines from the line that was fixed. Counting reports further away too, the plain request found 9 and the bug finder still 7. So it does not find more, but far fewer of its reports are wrong. In made-up examples it showed 11 of 12 planted bugs and reported 1 of 12 harmless look-alikes.
+
 ### Privacy
 
 - The Python service for the bug-risk model gets the source files, without the authors' names or the name of the project. It runs next to the server and keeps nothing.
 - Each account has its own copy of the code it scanned. GitHub tokens are stored encrypted, sign-in tokens only as hashes. Changing `JWT_SECRET` means signing in with GitHub again.
-- For their own projects, people choose whether code may be sent to Google. With "Search only", Ask sends nothing.
+- For their own projects, people choose whether code may be sent to Google. With "Search only", Ask sends nothing. The Bugs page sends nothing before it was allowed, and can be switched off.
 - On Google's free tier, Google may use what it receives to improve its products.
 - The free tier also limits how many passages can be read per minute and per day, so a large project takes a while the first time. Questions work in the meantime.
 
@@ -242,6 +266,9 @@ The main endpoints. They answer for the open project of the account, or for the 
 | `GET /api/health` | No | State of the server and whether Gemini is set up |
 | `GET /api/v1/overview` | No | The report behind the Overview and Architecture pages |
 | `GET /api/v1/bug-risk` | No | Files where the next bug fix is likely, and the latest commit on GitHub |
+| `GET /api/v1/bugs` | No | Possible bugs of the open project and how far the search is |
+| `POST /api/v1/bugs/consent` | Yes | Switches the search on or off: `{ "enabled": true }` |
+| `POST /api/v1/bugs/hide` | Yes | Marks a report as not a bug: `{ "id": "…", "hidden": true }` |
 | `GET /api/v1/ask` | No | Which project is open and whether answers can be written |
 | `POST /api/v1/ask` | No | Answers a question: `{ "question": "…", "write": true }`. With `"write": false` it only searches. `kind` in the answer is `question`, `change`, `report` or `chat` |
 | `GET /api/v1/twin/files` | No | Files that can be used in the Change Simulator |
@@ -258,6 +285,7 @@ npm test
 npm --prefix server run test:impact
 npm --prefix server run test:overview
 npm --prefix server run test:bugrisk
+npm --prefix server run test:bugfinder
 npm --prefix server run test:ask
 npm --prefix server run test:metrics
 npm --prefix server run test:auth
@@ -265,7 +293,7 @@ npm --prefix server run test:security
 npm --prefix server run test:capacity
 ```
 
-`test:auth`, `test:security` and `test:capacity` need `TEST_DATABASE_URL`, the address of an empty database that may be overwritten. `test:ask` uses it too when it is set.
+`test:auth`, `test:security`, `test:capacity` and `test:bugfinder` need `TEST_DATABASE_URL`, the address of an empty database with the tables that may be overwritten. `test:ask` uses it too when it is set.
 
 To measure how good the answers on the Ask page are, run `npm --prefix server run eval:ask -- <folder>`. It uses the questions in [`server/eval/questions.js`](server/eval/questions.js); the folder needs a checkout of each project listed there.
 
@@ -285,11 +313,13 @@ When all of it passes on `main` or on a `v*` tag, the images `web`, `server` and
 
 ```text
 src/                  Website
-  pages/              Overview, Change Simulator, Architecture, Ask, sign-in
+  pages/              Overview, Change Simulator, Bugs, Architecture, Ask, sign-in
   components/         Parts of the pages
 server/
   src/ask/            Search and answers (RAG)
   src/bugRisk/        Bug-risk model and the live history from GitHub
+  src/bugFinder/      Search for possible bugs
+  src/live/           Socket.IO connection, one room per account
   src/overview/       Health checks, features, architecture, sample project
   src/twin/           Dependency graph and change impact
   src/intelligence/   Repository scan and code parsing

@@ -54,6 +54,11 @@ model User {
   repositoryHistories RepositoryHistory[]
   aiConversations     AIConversation[]
   changeSimulations   ChangeSimulationHistory[]
+  bugFinderConsents   BugFinderConsent[]
+  bugPartChecks       BugPartCheck[]
+  hiddenBugs          HiddenBug[]
+  bugDayCounts        BugDayCount[]
+  bugPauses           BugPause[]
 
   @@map("users")
 }
@@ -218,6 +223,10 @@ model RepositoryHistory {
   scannedAt            DateTime @default(now())
 
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bugFinderConsents    BugFinderConsent[]
+  bugPartChecks        BugPartCheck[]
+  hiddenBugs           HiddenBug[]
+  bugPauses            BugPause[]
 
   @@unique([userId, fullName])
   @@map("repository_histories")
@@ -279,4 +288,74 @@ model CodeEmbedding {
   @@id([hash, model])
   @@index([usedAt])
   @@map("code_embeddings")
+}
+
+/// Whether somebody agreed that the bug finder sends the code of a project to Gemini.
+model BugFinderConsent {
+  userId    String
+  projectId String
+  enabled   Boolean
+  changedAt DateTime @default(now())
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project RepositoryHistory @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([userId, projectId])
+  @@map("bug_finder_consents")
+}
+
+/// What was found in one part of a file, so that an unchanged part is not sent again. No code but the quoted line.
+model BugPartCheck {
+  userId    String
+  projectId String
+  file      String
+  part      String
+  hash      String
+  findings  Json
+  checkedAt DateTime @default(now())
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project RepositoryHistory @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([userId, projectId, file, hash])
+  @@map("bug_part_checks")
+}
+
+/// A report somebody marked as not a bug. The fingerprint survives moved lines.
+model HiddenBug {
+  userId      String
+  projectId   String
+  fingerprint String
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project RepositoryHistory @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([userId, projectId, fingerprint])
+  @@map("hidden_bugs")
+}
+
+/// Requests to Gemini that the bug finder sent for an account on a day in Los Angeles.
+model BugDayCount {
+  userId   String
+  day      String
+  requests Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("bug_day_counts")
+}
+
+/// A search that waits for a day's limit.
+model BugPause {
+  userId    String
+  projectId String
+  until     DateTime
+  reason    String
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project RepositoryHistory @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([userId, projectId])
+  @@map("bug_pauses")
 }

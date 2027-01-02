@@ -8,6 +8,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { DashboardOverviewPage } from './pages/DashboardOverviewPage';
 import { ArchitecturePage } from './pages/ArchitecturePage';
 import { AskPage } from './pages/AskPage';
+import { BugsPage } from './pages/BugsPage';
 import { ChangeSimulatorPage } from './pages/ChangeSimulatorPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AppLayout } from './components/layout/AppLayout';
@@ -33,6 +34,7 @@ export function App() {
                 <Route index element={<Navigate to="/app/overview" replace />} />
                 <Route path="overview" element={<DashboardOverviewPage />} />
                 <Route path="simulator" element={<ChangeSimulatorPage />} />
+                <Route path="bugs" element={<BugsPage />} />
                 <Route path="architecture" element={<ArchitecturePage />} />
                 <Route path="ask" element={<AskPage />} />
                 <Route path="*" element={<Navigate to="/app/overview" replace />} />

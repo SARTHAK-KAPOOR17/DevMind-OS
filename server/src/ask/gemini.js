@@ -39,27 +39,44 @@ export async function callGemini(model, method, body, timeout) {
   });
 }
 
-/** Asks for an answer in the shape of `schema`; moves on to the next model when one is busy. */
-export async function generateJson({ system, prompt, schema, maxTokens = 1500 }) {
+/**
+ * What the failures of all the models that were tried mean together. The limit of the day is only reached when it is
+ * for every one of them. Otherwise the ones at their daily limit do not count: they name waits of many hours.
+ */
+function overall(failures) {
+  if (failures.every((failure) => failure.isDailyLimit)) return failures.at(-1);
+  const others = failures.filter((failure) => !failure.isDailyLimit);
+  const limited = others.filter((failure) => failure.status === 429);
+  if (!limited.length) return others.at(-1);
+  const named = limited.map((failure) => failure.retryAfter).filter(Boolean);
+  return new GeminiError(429, limited[0].message, { retryAfter: named.length ? Math.min(...named) : 0 });
+}
+
+/**
+ * Asks for an answer in the shape of `schema`; moves on to the next model when one is busy. `models` replaces the usual
+ * ones, `thinking` is how hard the model thinks first ('high'), `timeout` how long one model may take.
+ */
+export async function generateJson({ system, prompt, schema, maxTokens = 1500, models, thinking, timeout = ANSWER_TIMEOUT }) {
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens, responseMimeType: 'application/json', responseJsonSchema: schema },
+    generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens, responseMimeType: 'application/json', responseJsonSchema: schema, ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}) },
   };
-  let failure;
-  for (const model of new Set([env.GEMINI_MODEL, ...FALLBACK_MODELS])) {
+  const failures = [];
+  for (const model of new Set(models ?? [env.GEMINI_MODEL, ...FALLBACK_MODELS])) {
     try {
-      const result = await measureGemini('answer', model, () => callGemini(model, 'generateContent', body, ANSWER_TIMEOUT));
+      const result = await measureGemini('answer', model, () => callGemini(model, 'generateContent', body, timeout));
       const text = (result.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? '').join('');
       return { model, value: JSON.parse(text) };
     } catch (error) {
-      failure = error instanceof GeminiError ? error : new GeminiError(502, 'Gemini sent an answer that could not be read.');
+      const failure = error instanceof GeminiError ? error : new GeminiError(502, 'Gemini sent an answer that could not be read.');
+      failures.push(failure);
       logger.warn(`[Ask] ${model}: ${failure.status} ${failure.message.split('\n')[0]}`);
       // A wrong key or a refused request will not get better with another model.
       if ([400, 401, 403].includes(failure.status)) break;
     }
   }
-  throw failure;
+  throw overall(failures);
 }
 
 export const EMBEDDING_MODEL = 'gemini-embedding-2';

@@ -4,6 +4,7 @@ import { inTurn } from '../bugRisk/liveHistory.js';
 import { inCodeProcess } from '../codeProcess/client.js';
 import { env } from '../config/env.js';
 import { GitImporter } from '../intelligence/git/gitImporter.js';
+import { bugFinder } from '../bugFinder/runner.js';
 import { setOpenProject } from './activeProject.js';
 import { NOT_A_REPOSITORY, repositoryName, scanFolder } from './scanFolder.js';
 import { logger } from '../utils/logger.js';
@@ -330,6 +331,10 @@ export class GithubIngestionService {
           select: { id: true },
         });
         setOpenProject(userId, saved.id, analysis);
+        // Runs behind the scan, and only for somebody who has agreed to it for this project.
+        bugFinder
+          .start({ userId, token: token || undefined }, { historyId: saved.id, analysis })
+          .catch((error) => logger.warn(`[BugFinder] Could not start after the scan: ${error.message}`));
         addLog(8, 'Database Persistence', 'success', 'Saved to your projects.');
       } catch (dbErr) {
         logger.error('Error saving repository history:', dbErr);

@@ -27,6 +27,7 @@ export function createWaker(healthUrl, times = {}) {
   let lastAnswer = -Infinity;
   let isStarting = false;
   let waking = null;
+  let waiting = 0;
 
   const setStarting = (value) => {
     if (value === isStarting) return;
@@ -34,7 +35,17 @@ export function createWaker(healthUrl, times = {}) {
     listeners.forEach((listener) => listener());
   };
 
+  /** The message stays until nobody waits any more: the server being awake is not yet a page with data. */
+  const wait = () => {
+    waiting++;
+    return () => {
+      waiting--;
+      if (waiting === 0) setStarting(false);
+    };
+  };
+
   const untilAwake = async () => {
+    const stopWaiting = wait();
     const message = setTimeout(setStarting, quiet, true);
     const end = Date.now() + limit;
     try {
@@ -54,7 +65,7 @@ export function createWaker(healthUrl, times = {}) {
       return false;
     } finally {
       clearTimeout(message);
-      setStarting(false);
+      stopWaiting();
     }
   };
 
@@ -64,6 +75,11 @@ export function createWaker(healthUrl, times = {}) {
       waking = null;
     });
     return waking;
+  };
+
+  const answered = (response) => {
+    if (!isFromHost(response)) lastAnswer = Date.now();
+    return response;
   };
 
   /** Returns at once when the server answered lately. */
@@ -76,17 +92,23 @@ export function createWaker(healthUrl, times = {}) {
    * have arrived the first time. For a change, the server is woken before it is sent.
    */
   const serverFetch = async (url, options = {}) => {
-    const onlyReads = !options.method || options.method === 'GET';
-    if (onlyReads) ready();
-    else await ready();
-    let response = await fetch(url, options);
-    for (let repeat = 0; onlyReads && repeat < REPEATS && isFromHost(response); repeat++) {
-      if (repeat > 0) await sleep(pause);
-      if (!(await wake())) break;
-      response = await fetch(url, options);
+    if (options.method && options.method !== 'GET') {
+      await ready();
+      return answered(await fetch(url, options));
     }
-    if (!isFromHost(response)) lastAnswer = Date.now();
-    return response;
+    const stopWaiting = wait();
+    try {
+      ready();
+      let response = await fetch(url, options);
+      for (let repeat = 0; repeat < REPEATS && isFromHost(response); repeat++) {
+        if (repeat > 0) await sleep(pause);
+        if (!(await wake())) break;
+        response = await fetch(url, options);
+      }
+      return answered(response);
+    } finally {
+      stopWaiting();
+    }
   };
 
   return {

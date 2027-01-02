@@ -49,6 +49,8 @@ services:
       METRICS_PORT: 9464
       # The larger bug-risk model, off unless it is set. While it is away, the server's own model ranks.
       ML_SERVICE_URL: ${ML_SERVICE_URL:-}
+      # The experimental search for bugs, off unless it is set to on.
+      BUG_FINDER: ${BUG_FINDER:-}
     volumes:
       - repositories:/app/scratch
     depends_on:

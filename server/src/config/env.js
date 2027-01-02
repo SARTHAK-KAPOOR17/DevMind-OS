@@ -50,6 +50,9 @@ export const env = {
   /** Where Prometheus reads how the app is doing. Off when empty; must not be reachable from the internet. */
   METRICS_PORT: Number(process.env.METRICS_PORT) || 0,
 
+  /** The experimental search for bugs. Off unless this says 'on'. */
+  BUG_FINDER: process.env.BUG_FINDER === 'on',
+
   AI_PROVIDER: process.env.AI_PROVIDER || 'gemini',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
   GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',

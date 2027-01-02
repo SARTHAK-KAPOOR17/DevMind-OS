@@ -1,7 +1,6 @@
 import express from 'express';
 import { createServer } from 'http';
 import { execSync } from 'child_process';
-import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -12,7 +11,7 @@ import { connectDatabase, prisma } from './config/database.js';
 import { configurePassport } from './config/passport.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { apiLimiter } from './middleware/rateLimit.middleware.js';
-import { isFromWebsite, onlyFromWebsite } from './middleware/website.middleware.js';
+import { onlyFromWebsite } from './middleware/website.middleware.js';
 import { ReasoningEngine } from './intelligence/reasoning/reasoningEngine.js';
 import { AgentRouter } from './agents/agentRouter.js';
 import { LiveMonitor } from './enterprise/monitoring/liveMonitor.js';
@@ -26,20 +25,15 @@ import { protectStoredSecrets } from './services/storedSecrets.js';
 import { readAccessToken } from './utils/authCookies.js';
 import { measureRequests, serveMetrics, watch } from './monitoring/metrics.js';
 import apiRoutes from './routes/index.js';
+import { bugFinder } from './bugFinder/runner.js';
+import { isAllowedOrigin } from './config/origins.js';
+import { attachLive } from './live/socket.js';
 import authRoutes from './routes/auth.routes.js';
 
 const app = express();
 app.set('trust proxy', env.TRUST_PROXY);
 const httpServer = createServer(app);
-const io = new SocketIOServer(httpServer, {
-  cors: {
-    origin: env.CORS_ORIGIN.split(','),
-    credentials: true,
-  },
-  allowRequest: (req, answer) => answer(null, isFromWebsite(req)),
-});
-app.set('io', io);
-io.engine.use(cookieParser());
+const io = attachLive(httpServer);
 
 app.use(measureRequests);
 app.use(onlyFromWebsite);
@@ -51,18 +45,7 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      // Requests carry the sign-in cookie, so only our own website may read the answers.
-      const allowed = [env.FRONTEND_URL, ...env.CORS_ORIGIN.split(',')].map((o) => o.trim().replace(/\/+$/, ''));
-      const isLocal = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
-      callback(null, allowed.includes(origin) || (isLocal && env.NODE_ENV !== 'production'));
-    },
-    credentials: true,
-  })
-);
+app.use(cors({ origin: (origin, callback) => callback(null, isAllowedOrigin(origin)), credentials: true }));
 app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -84,14 +67,6 @@ const projectDirectoryOfSocket = async (socket) => {
 // Socket.IO Telemetry, Multi-Agent & Digital Twin Events
 io.on('connection', (socket) => {
   logger.info(`Socket.IO client connected: ${socket.id}`);
-
-  socket.on('join_project', (projectId) => {
-    socket.join(`project_${projectId}`);
-  });
-
-  socket.on('join_repo_scan', (repositoryId) => {
-    socket.join(`repository_${repositoryId}`);
-  });
 
   socket.on('ask_reasoning_question', async (data) => {
     try {
@@ -256,6 +231,8 @@ const startServer = async () => {
     logger.info(`[ENV] AI_PROVIDER: ${env.AI_PROVIDER}`);
     logger.info(`[ENV] GEMINI_MODEL: ${env.GEMINI_MODEL}`);
     logger.info(`DevMind OS Backend running on port ${env.PORT} in ${env.NODE_ENV} mode.`);
+    // Searches for bugs that wait for a day's limit go on by themselves.
+    bugFinder.resume().catch((error) => logger.warn(`[BugFinder] Waiting searches could not be resumed: ${error.message}`));
   });
 };
 

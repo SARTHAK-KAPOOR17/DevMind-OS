@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
+  Bug,
   LayoutDashboard,
   MessageCircleQuestion,
   Network,
@@ -8,16 +9,28 @@ import {
   Zap,
 } from 'lucide-react';
 import { RepoUploadModal } from '../repository/RepoUploadModal';
+import { API_BASE_URL } from '../../config/apiConfig';
 import { useOSTheme } from '../../context/ThemeContext';
+import { serverFetch } from '../../services/server';
 
 export const DockSidebar = () => {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   // On small screens the menu button in the header opens the sidebar as a drawer; on larger ones it is always there.
   const { isSidebarCollapsed: isDrawerOpen, setIsSidebarCollapsed: setIsDrawerOpen } = useOSTheme();
 
+  // The search for bugs is experimental, so a server only has it when it was switched on.
+  const [hasBugFinder, setHasBugFinder] = useState(false);
+  useEffect(() => {
+    serverFetch(`${API_BASE_URL}/bugs/available`)
+      .then((response) => response.json())
+      .then(({ data }) => setHasBugFinder(data?.available === true))
+      .catch(() => {});
+  }, []);
+
   const navItems = [
     { label: 'Overview', path: '/app/overview', icon: LayoutDashboard },
     { label: 'Change Simulator', path: '/app/simulator', icon: Zap },
+    ...(hasBugFinder ? [{ label: 'Bugs', path: '/app/bugs', icon: Bug }] : []),
     { label: 'Architecture', path: '/app/architecture', icon: Network },
     { label: 'Ask', path: '/app/ask', icon: MessageCircleQuestion },
   ];

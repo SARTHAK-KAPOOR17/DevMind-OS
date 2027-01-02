@@ -13,7 +13,7 @@ const inPlace = limiter(2);
 export const isTooLarge = (error) => error.code === 'ERR_RANKING_TIMEOUT' || error.code === 'ERR_WORKER_OUT_OF_MEMORY';
 
 /** A small server has no memory for this and for reading code at the same time. */
-const takingItsTurn = (job) => (env.SCAN_MEMORY_MB < 1024 ? alone(job) : job());
+export const takingItsTurn = (job) => (env.SCAN_MEMORY_MB < 1024 ? alone(job) : job());
 
 /**
  * Runs the assessment in a worker thread, at most two at once. Whatever goes wrong in it is an ordinary failure here.

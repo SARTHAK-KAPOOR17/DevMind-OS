@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Button } from '../ui/Button';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Terminal, ArrowRight, Code, Cpu, Activity, ChevronRight, ShieldCheck, Zap, Check } from 'lucide-react';
+import { Sparkles, Terminal, ArrowRight, Code, Cpu, Activity, ChevronRight, ShieldCheck, Zap, Check, Bomb } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export const Hero = () => {
+/** `blast` is the 3D picture behind the page, or null while it loads and where it can't be drawn. */
+export const Hero = ({ blast, change }) => {
   const navigate = useNavigate();
+  const [isOverFile, setIsOverFile] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
 
   const heroStats = [
@@ -43,12 +45,29 @@ export const Hero = () => {
     },
   ];
 
-  return (
-    <section className="relative pt-8 pb-16 overflow-hidden font-sans border-b border-white/10 bg-void-950/80">
-      {/* Subtle Ambient Background Lighting */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1400px] h-[500px] bg-cyber-cyan/5 blur-[200px] rounded-full pointer-events-none" />
+  const isOnPicture = (event) => !event.target.closest('[data-blast-ignore]');
 
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 space-y-12 relative z-10">
+  return (
+    <section className="relative pb-16 overflow-hidden font-sans border-b border-white/10">
+      {/* The picture is behind the whole page. This part passes the pointer on to it. */}
+      <div
+        className={`relative min-h-[calc(100svh-4rem)] flex select-none ${isOverFile ? 'cursor-pointer' : 'lg:cursor-crosshair'}`}
+        onPointerMove={(event) => {
+          if (event.pointerType !== 'mouse' || !blast) return;
+          if (!isOnPicture(event)) blast.leave();
+          setIsOverFile(isOnPicture(event) && blast.hover(event.clientX, event.clientY));
+        }}
+        onPointerLeave={() => {
+          blast?.leave();
+          setIsOverFile(false);
+        }}
+        onClick={(event) => {
+          if (isOnPicture(event)) blast?.breakAt(event.clientX, event.clientY);
+        }}
+      >
+        <div className="absolute inset-0 pointer-events-none bg-gradient-to-b lg:bg-gradient-to-r from-void-950/90 via-void-950/50 to-transparent to-60%" />
+
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 pb-8 flex flex-col gap-10 relative">
         {/* Top Announcement Badge */}
         <motion.div
           initial={{ opacity: 0, y: -10 }}
@@ -67,14 +86,13 @@ export const Hero = () => {
           </div>
         </motion.div>
 
-        {/* Hero Main Split Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-          {/* Left Column (Headline & Value Prop) */}
+          {/* Headline & Value Prop */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.1 }}
-            className="lg:col-span-6 space-y-7 text-left"
+            data-blast-ignore
+            className="lg:w-1/2 lg:my-auto space-y-7 text-left select-text cursor-auto"
           >
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white font-mono leading-[1.12]">
               DEV MIND OS <br />
@@ -126,13 +144,33 @@ export const Hero = () => {
             </div>
           </motion.div>
 
-          {/* Right Column (Interactive IDE Window) */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2 }}
-            className="lg:col-span-6"
-          >
+          {blast && (
+            <div
+              data-blast-ignore
+              className="mt-64 lg:mt-0 lg:absolute lg:top-8 lg:right-12 rounded-xl bg-void-950/80 p-3 flex flex-col items-start lg:items-end gap-2 font-mono text-xs text-slate-300 cursor-auto"
+            >
+              <button
+                type="button"
+                onClick={() => blast.breakRandom()}
+                className="inline-flex items-center gap-2 rounded-lg border border-rose-400/50 bg-rose-500/10 px-4 py-2.5 font-bold text-rose-300 transition-colors hover:bg-rose-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300 cursor-pointer"
+              >
+                <Bomb className="w-4 h-4" />
+                Break a random file
+              </button>
+              <p>Every crystal is a file. Click one to break it.</p>
+              {/* Read out only after the visitor's own click: files also break by themselves. */}
+              <p aria-live={change?.byVisitor ? 'polite' : 'off'} className="min-h-4 tabular-nums text-rose-300">
+                {change && `${change.name} changed: ${change.affected} of ${change.total} files affected`}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-12 space-y-12 relative">
+        {/* Interactive IDE Window */}
+        <div className="max-w-4xl mx-auto">
+          <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
             <div className="rounded-2xl border border-white/15 bg-void-900/95 shadow-2xl overflow-hidden text-left font-mono">
               {/* IDE Header */}
               <div className="flex items-center justify-between px-4 py-3 bg-void-950 border-b border-white/10">
